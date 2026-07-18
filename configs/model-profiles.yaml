@@ -1,0 +1,16 @@
+profiles:
+  - profile_id: qwen35-9b-main
+    model_id: unsloth/Qwen3.5-9B
+    node_role: main-server
+    precision: bf16
+    text_only: true
+    max_model_len: 4096
+    minimum_free_vram_gib: 27
+
+  - profile_id: qwen35-2b-laptop
+    model_id: cyankiwi/Qwen3.5-2B-AWQ-4bit
+    node_role: laptop-worker
+    precision: awq-4bit
+    text_only: true
+    max_model_len: 4096
+    minimum_free_vram_gib: 6

@@ -1,0 +1,18 @@
+[Unit]
+Description=AI Platform Ray Head (private)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=ai-platform
+Environment=PATH=/opt/ai-platform/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+EnvironmentFile=-/etc/ai-platform/main-server.env
+ExecStartPre=/bin/bash -lc '/opt/ai-platform/venv/bin/ray stop --force || true'
+ExecStart=/opt/ai-platform/venv/bin/ray start --head --port=6379 --dashboard-host=127.0.0.1 --dashboard-port=8265 --num-gpus=1 --block
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

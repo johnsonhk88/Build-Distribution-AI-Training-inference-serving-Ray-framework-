@@ -1,0 +1,16 @@
+[Unit]
+Description=AI Platform ngrok edge (API only)
+After=ai-platform-api.service
+Wants=ai-platform-api.service
+
+[Service]
+Type=simple
+User=root
+Group=ai-platform
+EnvironmentFile=-/etc/ai-platform/main-server.env
+ExecStart=/usr/local/bin/ngrok start --config /etc/ai-platform/ngrok.yml --all
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

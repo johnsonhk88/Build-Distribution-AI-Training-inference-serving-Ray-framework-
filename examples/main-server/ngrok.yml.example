@@ -1,0 +1,15 @@
+version: "3"
+agent:
+  authtoken: ${NGROK_AUTHTOKEN}
+endpoints:
+  - name: ai-platform-api
+    url: https://REPLACE_WITH_YOUR_NGROK_DOMAIN
+    upstream:
+      # Only the FastAPI control plane. Never forward Ray/MinIO/dashboard ports.
+      url: http://127.0.0.1:8088
+    traffic_policy:
+      on_http_request:
+        - actions:
+            - type: oauth
+              config:
+                provider: google

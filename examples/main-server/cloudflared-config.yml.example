@@ -1,0 +1,10 @@
+# Cloudflare Tunnel example. Protect the public hostname with Cloudflare Access.
+# Credentials JSON stays in /etc/cloudflared/ with mode 0600.
+
+tunnel: REPLACE_TUNNEL_ID
+credentials-file: /etc/cloudflared/REPLACE_TUNNEL_ID.json
+
+ingress:
+  - hostname: api.example.com
+    service: http://127.0.0.1:8088
+  - service: http_status:404

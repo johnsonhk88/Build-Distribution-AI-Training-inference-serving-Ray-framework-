@@ -1,0 +1,27 @@
+[Unit]
+Description=AI Platform local vLLM inference (private)
+After=network-online.target ai-platform-ray-head.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=ai-platform
+Environment=PATH=/opt/ai-platform/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+Environment=MODEL_PATH=/var/lib/ai-platform/models/unsloth/Qwen3.5-9B
+Environment=MODEL_ID=unsloth/Qwen3.5-9B
+Environment=MAX_MODEL_LEN=4096
+Environment=GPU_MEMORY_UTILIZATION=0.90
+Environment=MODEL_TEXT_ONLY=1
+EnvironmentFile=-/etc/ai-platform/main-server.env
+WorkingDirectory=/opt/ai-platform
+ExecStart=/opt/ai-platform/venv/bin/python /opt/ai-platform/app/scripts/serve_vllm_local.py
+Restart=on-failure
+RestartSec=10
+# Model load/compile can exceed default stop timeout.
+TimeoutStartSec=900
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
+

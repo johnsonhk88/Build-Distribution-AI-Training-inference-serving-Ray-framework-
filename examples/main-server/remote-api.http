@@ -1,0 +1,30 @@
+### Health (public)
+GET http://127.0.0.1:8088/health
+
+### Inference (requires bearer key + tunnel auth when remote)
+POST http://127.0.0.1:8088/v1/chat/completions
+Authorization: Bearer REPLACE_REMOTE_API_KEY
+Content-Type: application/json
+
+{
+  "model": "unsloth/Qwen3.5-9B",
+  "messages": [
+    {"role": "user", "content": "Explain distributed inference briefly."}
+  ],
+  "max_tokens": 128
+}
+
+### Queue a schema-validated training job
+POST http://127.0.0.1:8088/v1/training-jobs
+Authorization: Bearer REPLACE_REMOTE_API_KEY
+Content-Type: application/json
+
+{
+  "model_id": "unsloth/Qwen3.5-9B",
+  "dataset_id": "demo-dataset",
+  "learning_rate": 0.0002,
+  "num_epochs": 1,
+  "batch_size": 1,
+  "max_seq_length": 512,
+  "num_gpus": 1
+}
