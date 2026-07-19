@@ -84,3 +84,21 @@ sudo /opt/ai-platform/venv/bin/ray status
 - No public tunnels on the laptop
 - MinIO credentials LAN-only
 - Worker never starts Ray `--head`
+
+## Service management
+
+The `scripts/service-control.sh` script works on the laptop for the worker service:
+
+```bash
+# check worker status
+./scripts/service-control.sh list
+
+# start/stop/enable/disable the worker
+sudo ./scripts/service-control.sh start worker
+sudo ./scripts/service-control.sh stop worker
+sudo ./scripts/service-control.sh enable worker
+sudo ./scripts/service-control.sh disable worker
+
+# tail worker logs
+./scripts/service-control.sh logs worker
+```

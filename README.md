@@ -67,7 +67,7 @@ deploy/
   systemd/          # unit files
   minio/            # docker compose
 src/ray_ai_platform/  # FastAPI control API + model profiles + auth
-scripts/            # download_model.py, serve_vllm_local.py
+scripts/            # download_model.py, serve_vllm_local.py, service-control.sh
 docs/
   operations/       # detailed runbooks
   superpowers/      # design + implementation plan
@@ -353,19 +353,51 @@ Details: `docs/operations/laptop-worker.md`.
 
 ---
 
-## systemd services (main server)
+## Service management
 
-| Unit | Purpose |
-| --- | --- |
-| `ai-platform-ray-head.service` | Private Ray head |
-| `ai-platform-api.service` | FastAPI on `127.0.0.1:8088` |
-| `ai-platform-vllm.service` | vLLM on `127.0.0.1:8000` |
-| `ai-platform-ngrok.service` | Optional tunnel |
-| `ai-platform-cloudflared.service` | Optional tunnel |
+Use the `service-control.sh` script to inspect and control all platform services:
 
 ```bash
-systemctl status ai-platform-ray-head.service ai-platform-api.service ai-platform-vllm.service
+# list all services with type, status, and auto-start state
+./scripts/service-control.sh list
+
+# show detailed status (syntax: service or "all")
+./scripts/service-control.sh status
+./scripts/service-control.sh status api vllm
+
+# start/stop/restart (requires sudo for state changes)
+sudo ./scripts/service-control.sh start vllm
+sudo ./scripts/service-control.sh stop all
+sudo ./scripts/service-control.sh restart api
+
+# enable/disable auto-start on boot
+sudo ./scripts/service-control.sh enable                 # core only: ray-head, api, vllm, minio
+sudo ./scripts/service-control.sh enable ngrok           # optional service explicitly
+sudo ./scripts/service-control.sh disable ray-head api vllm minio
+
+# tail logs
+./scripts/service-control.sh logs vllm
+./scripts/service-control.sh logs api minio
+
+# preview without executing
+./scripts/service-control.sh --dry-run stop all
 ```
+
+### Service reference
+
+| Service | Type | Unit / Backend | Core |
+|---------|------|---------------|------|
+| `ray-head` | systemd | `ai-platform-ray-head.service` | Yes |
+| `api` | systemd | `ai-platform-api.service` | Yes |
+| `vllm` | systemd | `ai-platform-vllm.service` | Yes |
+| `minio` | docker | `docker compose` | Yes |
+| `ngrok` | systemd | `ai-platform-ngrok.service` | No |
+| `cloudflared` | systemd | `ai-platform-cloudflared.service` | No |
+| `worker` | systemd | `ai-platform-ray-worker.service` | No |
+
+Core services are auto-enabled by `enable` with no arguments. Optional services (tunnels, worker) must be enabled explicitly by name.
+
+For raw `systemctl` commands and unit reload instructions, see `docs/operations/main-server.md`.
 
 ---
 

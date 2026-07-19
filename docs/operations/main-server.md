@@ -7,6 +7,10 @@ Verified path includes Ray head, MinIO, FastAPI control API, and local vLLM for 
 ## Quick checklist
 
 ```bash
+# one-line overview
+./scripts/service-control.sh list
+
+# or individually
 systemctl is-active ai-platform-ray-head.service
 systemctl is-active ai-platform-api.service
 systemctl is-active ai-platform-vllm.service
@@ -121,6 +125,32 @@ curl -sS http://127.0.0.1:8000/v1/chat/completions \
 ```
 
 ## Service management
+
+Primary interface: `scripts/service-control.sh` (see `README.md` for full usage).
+
+```bash
+# overview of all services
+./scripts/service-control.sh list
+
+# start/stop
+sudo ./scripts/service-control.sh stop all
+sudo ./scripts/service-control.sh start all
+
+# disable auto-start on boot
+sudo ./scripts/service-control.sh disable ray-head api vllm minio
+
+# enable core services
+sudo ./scripts/service-control.sh enable
+
+# tail vLLM / API logs
+./scripts/service-control.sh logs vllm
+./scripts/service-control.sh logs api
+
+# dry-run preview
+./scripts/service-control.sh --dry-run stop all
+```
+
+### Raw systemctl (fallback)
 
 ```bash
 sudo systemctl status ai-platform-ray-head.service
