@@ -26,7 +26,7 @@ MAIN_ENV="$ETC_DIR/main-server.env"
 DEFAULT_LOG_LINES=50
 
 CORE_SERVICES=(ray api inference rustfs)
-NAMED_SERVICES=(ray api vllm sglang rustfs monitoring ngrok cloudflared worker)
+NAMED_SERVICES=(ray api vllm sglang rustfs monitoring mlflow ngrok cloudflared worker)
 
 usage() {
     printf 'Usage: %s [--dry-run] <command> [service...]\n' "${0##*/}"
@@ -37,11 +37,11 @@ usage() {
     printf '  restart    Restart services\n'
     printf '  status     Show PID/compose status\n'
     printf '  logs       Tail logs (last %d lines)\n' "$DEFAULT_LOG_LINES"
-    printf '  engine     Switch inference engine: vllm | sglang\n'
+    printf '  engine     Switch inference engine: vllm | sglang [--profile P] [--model-id ORG/NAME]\n'
     printf '  list       List services\n'
     printf '\n'
     printf 'Services: ray, api, vllm, sglang, inference, rustfs, monitoring,\n'
-    printf '          ngrok, cloudflared, worker, all-core, all\n'
+    printf '          mlflow, ngrok, cloudflared, worker, all-core, all\n'
     printf 'all-core = ray api inference rustfs. Do not start both GPU engines.\n'
     printf 'No systemd; no boot autostart. Kubernetes is the persistent path.\n'
 }
@@ -205,6 +205,13 @@ compose_file_for() {
                 printf '%s' "$repo_root/deploy/monitoring/docker-compose.yml"
             fi
             ;;
+        mlflow)
+            if [ -f "$ROOT_DIR/mlflow/docker-compose.yml" ]; then
+                printf '%s' "$ROOT_DIR/mlflow/docker-compose.yml"
+            else
+                printf '%s' "$repo_root/deploy/mlflow/docker-compose.yml"
+            fi
+            ;;
         inference)
             if [ -f "$ROOT_DIR/inference/docker-compose.yml" ]; then
                 printf '%s' "$ROOT_DIR/inference/docker-compose.yml"
@@ -216,25 +223,34 @@ compose_file_for() {
     esac
 }
 
-compose_env_for() {
+compose_env_files_for() {
     case "$1" in
-        rustfs) printf '%s' "$ETC_DIR/rustfs.env" ;;
-        monitoring) printf '%s' "$ETC_DIR/monitoring.env" ;;
-        inference) printf '%s' "$MAIN_ENV" ;;
-        *) printf '' ;;
+        rustfs) printf '%s\n' "$ETC_DIR/rustfs.env" ;;
+        monitoring) printf '%s\n' "$ETC_DIR/monitoring.env" ;;
+        mlflow) printf '%s\n%s\n' "$ETC_DIR/rustfs.env" "$ETC_DIR/mlflow.env" ;;
+        inference) printf '%s\n' "$MAIN_ENV" ;;
+        *) : ;;
     esac
+}
+
+append_compose_env_files() {
+    local -n _compose_cmd=$1
+    local service=$2
+    local envf
+    while IFS= read -r envf; do
+        if [ -n "$envf" ] && [ -f "$envf" ]; then
+            _compose_cmd+=(--env-file "$envf")
+        fi
+    done < <(compose_env_files_for "$service")
 }
 
 compose_up() {
     local service=$1
-    local file envf
+    local file
     local -a cmd
     file=$(compose_file_for "$service") || return 1
-    envf=$(compose_env_for "$service")
     cmd=(docker compose -f "$file")
-    if [ -n "$envf" ] && [ -f "$envf" ]; then
-        cmd+=(--env-file "$envf")
-    fi
+    append_compose_env_files cmd "$service"
     cmd+=(up -d)
     if [ "${DRY_RUN:-0}" = "1" ]; then
         printf 'DRY RUN: +'
@@ -251,14 +267,11 @@ compose_up() {
 
 compose_stop() {
     local service=$1
-    local file envf
+    local file
     local -a cmd
     file=$(compose_file_for "$service") || return 1
-    envf=$(compose_env_for "$service")
     cmd=(docker compose -f "$file")
-    if [ -n "$envf" ] && [ -f "$envf" ]; then
-        cmd+=(--env-file "$envf")
-    fi
+    append_compose_env_files cmd "$service"
     cmd+=(stop)
     if [ "${DRY_RUN:-0}" = "1" ]; then
         printf 'DRY RUN: +'
@@ -285,6 +298,26 @@ load_main_env() {
     fi
 }
 
+modelctl_script() {
+    if [ -x "$ROOT_DIR/bin/modelctl.sh" ]; then
+        printf '%s' "$ROOT_DIR/bin/modelctl.sh"
+    else
+        printf '%s' "$repo_root/scripts/modelctl.sh"
+    fi
+}
+
+load_model_environment() {
+    local script model_environment
+    script=$(modelctl_script)
+    if [ ! -x "$script" ]; then
+        return 0
+    fi
+    if model_environment=$("$script" env --format env 2>/dev/null); then
+        # shellcheck disable=SC2046
+        eval "$model_environment"
+    fi
+}
+
 serve_inference_script() {
     if [ -x "$ROOT_DIR/app/scripts/serve_inference_docker.sh" ]; then
         printf '%s' "$ROOT_DIR/app/scripts/serve_inference_docker.sh"
@@ -295,15 +328,18 @@ serve_inference_script() {
 
 start_inference_engine() {
     local engine=$1
+    shift || true
     local script
     script=$(serve_inference_script)
     load_main_env
     export INFERENCE_ENGINE=$engine
     if [ "${DRY_RUN:-0}" = "1" ]; then
-        printf 'DRY RUN: + %s --engine %s\n' "$script" "$engine"
+        printf 'DRY RUN: + %s --engine %s' "$script" "$engine"
+        printf ' %q' "$@"
+        printf '\n'
         return 0
     fi
-    start_process "$engine" "$script" --engine "$engine"
+    start_process "$engine" "$script" --engine "$engine" "$@"
 }
 
 stop_inference_engines() {
@@ -324,6 +360,7 @@ stop_inference_engines() {
 
 handle_up() {
     local service=$1
+    shift || true
     case "$service" in
         ray)
             load_main_env
@@ -336,6 +373,7 @@ handle_up() {
             ;;
         api)
             load_main_env
+            load_model_environment
             export REMOTE_API_HOST=${REMOTE_API_HOST:-127.0.0.1}
             export REMOTE_API_PORT=${REMOTE_API_PORT:-8088}
             start_process api env PATH="$VENV_BIN:/usr/sbin:/usr/bin" \
@@ -343,17 +381,20 @@ handle_up() {
             ;;
         vllm)
             stop_inference_engines
-            start_inference_engine vllm
+            start_inference_engine vllm "$@"
             ;;
         sglang)
             stop_inference_engines
-            start_inference_engine sglang
+            start_inference_engine sglang "$@"
             ;;
         rustfs)
             compose_up rustfs
             ;;
         monitoring)
             compose_up monitoring
+            ;;
+        mlflow)
+            compose_up mlflow
             ;;
         ngrok)
             load_main_env
@@ -403,6 +444,7 @@ handle_down() {
         vllm|sglang) stop_inference_engines ;;
         rustfs) compose_stop rustfs ;;
         monitoring) compose_stop monitoring ;;
+        mlflow) compose_stop mlflow ;;
         ngrok) kill_pid ngrok ;;
         cloudflared) kill_pid cloudflared ;;
         worker)
@@ -423,7 +465,7 @@ handle_down() {
 status_one() {
     local service=$1 st
     case "$service" in
-        rustfs|monitoring)
+        rustfs|monitoring|mlflow)
             if [ "${DRY_RUN:-0}" = "1" ]; then
                 printf '  %-13s  dry-run\n' "$service"
                 return
@@ -453,19 +495,19 @@ handle_logs() {
     local service=$1
     local lines=${2:-$DEFAULT_LOG_LINES}
     case "$service" in
-        rustfs|monitoring)
-            local file envf
+        rustfs|monitoring|mlflow)
+            local file
+            local -a cmd
             file=$(compose_file_for "$service")
-            envf=$(compose_env_for "$service")
+            cmd=(docker compose -f "$file")
+            append_compose_env_files cmd "$service"
             if [ "${DRY_RUN:-0}" = "1" ]; then
-                printf 'DRY RUN: + docker compose -f %s logs --tail %s\n' "$file" "$lines"
+                printf 'DRY RUN:'
+                printf ' %q' "${cmd[@]}"
+                printf ' logs --tail %s\n' "$lines"
                 return 0
             fi
-            if [ -n "$envf" ] && [ -f "$envf" ]; then
-                docker compose -f "$file" --env-file "$envf" logs --tail "$lines"
-            else
-                docker compose -f "$file" logs --tail "$lines"
-            fi
+            "${cmd[@]}" logs --tail "$lines"
             ;;
         vllm|sglang)
             if [ "${DRY_RUN:-0}" = "1" ]; then
@@ -568,7 +610,7 @@ cmd_status() {
 cmd_list() {
     cmd_status all
     printf '\nCore (up with no args): ray, api, inference, rustfs\n'
-    printf 'Opt-in: vllm, sglang, monitoring, ngrok, cloudflared, worker\n'
+    printf 'Opt-in: vllm, sglang, monitoring, mlflow, ngrok, cloudflared, worker\n'
     printf 'Current inference engine: %s\n' "$(current_engine)"
 }
 
@@ -602,6 +644,7 @@ set_engine_in_env() {
 cmd_engine() {
     require_root_for_state_change || return 1
     local engine=${1:-}
+    if [ "$#" -gt 0 ]; then shift; fi
     engine=$(printf '%s' "$engine" | tr '[:upper:]' '[:lower:]')
     case "$engine" in
         vllm|sglang) ;;
@@ -612,7 +655,7 @@ cmd_engine() {
     esac
     ensure_runtime_dirs
     set_engine_in_env "$engine"
-    handle_up "$engine"
+    handle_up "$engine" "$@"
     if pid_alive api || [ "${DRY_RUN:-0}" = "1" ]; then
         handle_down api
         handle_up api

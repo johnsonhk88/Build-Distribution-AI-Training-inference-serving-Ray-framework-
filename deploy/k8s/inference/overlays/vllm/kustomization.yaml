@@ -8,9 +8,19 @@ patches:
       kind: Deployment
       name: inference
     patch: |-
-      - op: replace
-        path: /spec/template/metadata/labels/ai-platform.io~1engine
-        value: vllm
-      - op: replace
-        path: /spec/template/spec/containers/0/image
-        value: vllm/vllm-openai:v0.34.0
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: inference
+      spec:
+        template:
+          metadata:
+            labels:
+              ai-platform.io/engine: vllm
+          spec:
+            containers:
+              - name: engine
+                image: vllm/vllm-openai:v0.34.0
+                env:
+                  - name: INFERENCE_ENGINE
+                    value: vllm

@@ -1,8 +1,9 @@
 # Private Docker LLM inference. Profiles: vllm (default) | sglang.
 # Host bind is 127.0.0.1:8000. Prometheus scrapes via the ai-platform network.
 #
-# Image floors: VLLM_IMAGE >= vllm/vllm-openai:v0.17.0 (default v0.34.0),
-# SGLANG_IMAGE lmsysorg/sglang:latest.
+# Model-specific flags come from configs/model-profiles.yaml via
+# scripts/serve_inference_docker.sh and deploy/inference/launch.py.
+# Only one engine can own the GPU at a time.
 
 name: ai-platform-inference
 
@@ -16,34 +17,27 @@ services:
     restart: "no"
     ports:
       - "127.0.0.1:8000:8000"
+    entrypoint: ["python3", "/opt/launch.py"]
     environment:
-      HF_TOKEN: ${HF_TOKEN:-}
-      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
-      HF_XET_HIGH_PERFORMANCE: "1"
+      - HF_TOKEN
+      - INFERENCE_ENGINE
+      - MODEL_PATH
+      - MODEL_ID
+      - SERVED_MODEL_NAME
+      - MAX_MODEL_LEN
+      - GPU_MEMORY_UTILIZATION
+      - MODEL_DTYPE
+      - MODEL_TRUST_REMOTE_CODE
+      - VLLM_LANGUAGE_MODEL_ONLY
+      - VLLM_TOOL_CALL_PARSER
+      - VLLM_REASONING_PARSER
+      - VLLM_EXTRA_ARGS_JSON
+      - MODEL_CHAT_TEMPLATE
+      - MODEL_TOKENIZER
+      - MODEL_QUANTIZATION
     volumes:
-      - ${MODEL_PATH:-/var/lib/ai-platform/models/unsloth/Qwen3.5-9B}:/model:ro
-    command:
-      - --model
-      - /model
-      - --host
-      - "0.0.0.0"
-      - --port
-      - "8000"
-      - --served-model-name
-      - ${MODEL_ID:-unsloth/Qwen3.5-9B}
-      - --max-model-len
-      - ${MAX_MODEL_LEN:-4096}
-      - --gpu-memory-utilization
-      - ${GPU_MEMORY_UTILIZATION:-0.90}
-      - --dtype
-      - auto
-      - --trust-remote-code
-      - --language-model-only
-      - --enable-auto-tool-choice
-      - --tool-call-parser
-      - hermes
-      - --reasoning-parser
-      - qwen3
+      - ${MODEL_HOST_PATH:?MODEL_HOST_PATH is required}:/model:ro
+      - ./launch.py:/opt/launch.py:ro
     networks:
       ai-platform:
         aliases:
@@ -59,35 +53,28 @@ services:
     restart: "no"
     ports:
       - "127.0.0.1:8000:8000"
+    entrypoint: ["python3", "/opt/launch.py"]
     environment:
-      HF_TOKEN: ${HF_TOKEN:-}
-      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
-      HF_XET_HIGH_PERFORMANCE: "1"
+      - HF_TOKEN
+      - INFERENCE_ENGINE
+      - MODEL_PATH
+      - MODEL_ID
+      - SERVED_MODEL_NAME
+      - MAX_MODEL_LEN
+      - GPU_MEMORY_UTILIZATION
+      - MODEL_DTYPE
+      - MODEL_TRUST_REMOTE_CODE
+      - SGLANG_MEM_FRACTION_STATIC
+      - SGLANG_TOOL_CALL_PARSER
+      - SGLANG_REASONING_PARSER
+      - SGLANG_EXTRA_ARGS_JSON
+      - SGLANG_ENABLE_METRICS
+      - MODEL_CHAT_TEMPLATE
+      - MODEL_TOKENIZER
+      - MODEL_QUANTIZATION
     volumes:
-      - ${MODEL_PATH:-/var/lib/ai-platform/models/unsloth/Qwen3.5-9B}:/model:ro
-    entrypoint:
-      - python3
-      - -m
-      - sglang.launch_server
-    command:
-      - --model-path
-      - /model
-      - --host
-      - "0.0.0.0"
-      - --port
-      - "8000"
-      - --served-model-name
-      - ${MODEL_ID:-unsloth/Qwen3.5-9B}
-      - --context-length
-      - ${MAX_MODEL_LEN:-4096}
-      - --mem-fraction-static
-      - ${MEM_FRACTION_STATIC:-0.90}
-      - --tool-call-parser
-      - qwen25
-      - --reasoning-parser
-      - qwen3
-      - --enable-metrics
-      - --trust-remote-code
+      - ${MODEL_HOST_PATH:?MODEL_HOST_PATH is required}:/model:ro
+      - ./launch.py:/opt/launch.py:ro
     networks:
       ai-platform:
         aliases:

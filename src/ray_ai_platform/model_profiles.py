@@ -2,16 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ray_ai_platform.model_config import ModelProfile, load_registry
 
-@dataclass(frozen=True)
-class ModelProfile:
-    profile_id: str
-    model_id: str
-    node_role: str
-    precision: str
-    text_only: bool
-    max_model_len: int
-    minimum_free_vram_gib: float
+# Compatibility aliases for callers that used the old hardcoded profiles.
+# The registry in configs/model-profiles.yaml is the source of truth.
+_REGISTRY = load_registry()
+MAIN_SERVER_PROFILE = _REGISTRY.profiles.get("main") or _REGISTRY.get()
+LAPTOP_WORKER_PROFILE = _REGISTRY.profiles.get("laptop") or _REGISTRY.get()
 
 
 @dataclass(frozen=True)
@@ -19,27 +16,6 @@ class AdmissionDecision:
     allowed: bool
     reason: str
     profile: ModelProfile
-
-
-MAIN_SERVER_PROFILE = ModelProfile(
-    profile_id="qwen35-9b-main",
-    model_id="unsloth/Qwen3.5-9B",
-    node_role="main-server",
-    precision="bf16",
-    text_only=True,
-    max_model_len=4096,
-    minimum_free_vram_gib=27.0,
-)
-
-LAPTOP_WORKER_PROFILE = ModelProfile(
-    profile_id="qwen35-2b-laptop",
-    model_id="cyankiwi/Qwen3.5-2B-AWQ-4bit",
-    node_role="laptop-worker",
-    precision="awq-4bit",
-    text_only=True,
-    max_model_len=4096,
-    minimum_free_vram_gib=6.0,
-)
 
 
 def evaluate_profile(

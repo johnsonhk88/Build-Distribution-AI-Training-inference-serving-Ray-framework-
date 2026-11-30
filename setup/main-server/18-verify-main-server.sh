@@ -28,9 +28,15 @@ validate_platform_paths
 [ -d "$AI_PLATFORM_MODELS_DIR" ] || { installer_error "models directory missing"; exit 1; }
 
 if [ -x /opt/ai-platform/bin/host-stack.sh ]; then
-    /opt/ai-platform/bin/host-stack.sh status ray api rustfs || true
+    /opt/ai-platform/bin/host-stack.sh status ray api rustfs mlflow || true
 elif [ -x "$script_directory/../../scripts/host-stack.sh" ]; then
-    "$script_directory/../../scripts/host-stack.sh" status ray api rustfs || true
+    "$script_directory/../../scripts/host-stack.sh" status ray api rustfs mlflow || true
+fi
+
+if [ -x /opt/ai-platform/bin/modelctl.sh ]; then
+    printf 'Model profile: '
+    /opt/ai-platform/bin/modelctl.sh show --profile "${MODEL_PROFILE:-main}" 2>/dev/null \
+        | grep -E '"model_id"|"host_path"' | head -2 || true
 fi
 
 if curl -fsS http://127.0.0.1:8088/health >/dev/null 2>&1; then
@@ -55,6 +61,12 @@ if curl -fsS http://127.0.0.1:9090/-/ready >/dev/null 2>&1; then
     printf 'Prometheus ready: ok\n'
 else
     printf 'Prometheus: not running (optional phase 20)\n'
+fi
+
+if curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1; then
+    printf 'MLflow health: ok\n'
+else
+    printf 'MLflow: not running (optional phase 21)\n'
 fi
 
 printf 'Main-server verification completed.\n'

@@ -51,7 +51,7 @@ class LaptopWorkerTests(unittest.TestCase):
         content = (REPOSITORY_ROOT / "examples/laptop-worker/worker.env.example").read_text(
             encoding="utf-8"
         )
-        self.assertIn("cyankiwi/Qwen3.5-2B-AWQ-4bit", content)
+        self.assertIn("MODEL_PROFILE=laptop", content)
         self.assertIn("RAY_HEAD_ADDRESS=", content)
         self.assertNotIn("unsloth/Qwen3.5-9B", content)
 

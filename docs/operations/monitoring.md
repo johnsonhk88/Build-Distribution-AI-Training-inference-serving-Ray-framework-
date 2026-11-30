@@ -14,7 +14,7 @@ node-exporter           :9100  ┘         │
 
 ## Install (after phase 19)
 
-Optional **host** stack (Docker Compose via `host-stack.sh`). Loopback only — do not tunnel these ports. This does **not** scrape Kubernetes pods. GPU Operator already runs DCGM in `gpu-operator-resources`. First-time install: `README.md`.
+Optional **host** stack (Docker Compose via `host-stack.sh`). Loopback only — do not tunnel these ports. This does **not** scrape Kubernetes pods. GPU Operator already runs DCGM in `gpu-operator-resources`. MLflow is a separate optional service for experiment/evaluation tracking (`docs/operations/mlflow.md`); it is not a Prometheus datasource. First-time install: `README.md`.
 
 ```bash
 sudo ./setup/main-server/20-install-monitoring.sh
@@ -34,6 +34,7 @@ the stack. Data:
 | --- | --- |
 | Prometheus | http://127.0.0.1:9090 |
 | Grafana | http://127.0.0.1:3000 |
+| MLflow (optional) | http://127.0.0.1:5000 |
 | vLLM dashboard | http://127.0.0.1:3000/d/vllm-capacity |
 | SGLang dashboard | http://127.0.0.1:3000/d/sglang-capacity |
 | DCGM | http://127.0.0.1:9400/metrics |
@@ -56,6 +57,8 @@ sudo ./scripts/host-stack.sh status monitoring
 sudo ./scripts/host-stack.sh down monitoring
 ```
 
+MLflow is independent: `sudo ./scripts/host-stack.sh up mlflow`. See `docs/operations/mlflow.md`.
+
 ## Scrape layout
 
 Prometheus joins the Docker network `ai-platform` and scrapes:
@@ -70,7 +73,7 @@ Prometheus joins the Docker network `ai-platform` and scrapes:
 Only one LLM engine runs at a time. The unused engine target stays **DOWN**.
 Alert `InferenceEngineDown` fires only when **both** are down.
 
-SGLang must be started with `--enable-metrics` (the compose file does this).
+SGLang metrics are enabled by `deploy/inference/launch.py` by default (`SGLANG_ENABLE_METRICS=0` disables them).
 vLLM exposes `/metrics` by default.
 
 ## Confirm scrape

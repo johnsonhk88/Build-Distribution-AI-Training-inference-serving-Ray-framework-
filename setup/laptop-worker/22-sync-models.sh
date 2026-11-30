@@ -24,14 +24,29 @@ fi
 validate_platform_paths
 ensure_directory "$AI_PLATFORM_MODELS_DIR" 0750
 
+laptop_env="$AI_PLATFORM_ETC_DIR/laptop-worker.env"
+if [ -f "$laptop_env" ] && [ "${EUID}" -eq 0 ]; then
+    load_env_file "$laptop_env" || true
+fi
+
 source_path=${MODEL_SYNC_SOURCE:-}
 if [ -z "$source_path" ]; then
     installer_error "MODEL_SYNC_SOURCE is required (example: ai-sync@ray-head.local:)"
     exit 1
 fi
 
-# Laptop first-version approved model only.
-model_name=${LAPTOP_MODEL_ID:-cyankiwi/Qwen3.5-2B-AWQ-4bit}
+repo_root=$(cd -- "$script_directory/../.." && pwd)
+modelctl="$repo_root/scripts/modelctl.sh"
+model_args=(--profile "${MODEL_PROFILE:-laptop}")
+if [ -n "${LAPTOP_MODEL_ID:-}" ]; then
+    model_args+=(--model-id "$LAPTOP_MODEL_ID")
+fi
+if ! model_environment=$("$modelctl" env --format env "${model_args[@]}"); then
+    exit 1
+fi
+# shellcheck disable=SC2046
+eval "$model_environment"
+model_name=${MODEL_SUBPATH:-$MODEL_ID}
 identity=${MODEL_SYNC_SSH_IDENTITY:-/etc/ai-platform/ssh/id_ed25519}
 
 run mkdir -p -- "$AI_PLATFORM_MODELS_DIR/$model_name"

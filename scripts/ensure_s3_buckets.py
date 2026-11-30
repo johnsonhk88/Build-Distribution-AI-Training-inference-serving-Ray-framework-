@@ -7,7 +7,7 @@ import argparse
 import os
 import sys
 
-DEFAULT_BUCKETS = ("datasets", "runs", "checkpoints", "releases", "benchmarks")
+DEFAULT_BUCKETS = ("datasets", "runs", "checkpoints", "releases", "benchmarks", "mlflow")
 
 
 def main() -> int:

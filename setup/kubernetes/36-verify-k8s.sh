@@ -40,6 +40,11 @@ if k -n "$AI_PLATFORM_NS" get sts rustfs >/dev/null 2>&1; then
 else
     printf 'RustFS statefulset: missing\n'
 fi
+if k -n "$AI_PLATFORM_NS" get deploy mlflow >/dev/null 2>&1; then
+    printf 'MLflow deployment: present (optional)\n'
+else
+    printf 'MLflow deployment: not installed (optional phase 37)\n'
+fi
 
 printf 'Verify locally after port-forward:\n'
 printf '  kubectl -n %s port-forward svc/api 8088:8088\n' "$AI_PLATFORM_NS"

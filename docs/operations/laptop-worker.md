@@ -9,9 +9,18 @@ The laptop joins the **host Ray head** started by `host-stack.sh` (`up ray`), **
 ## Why a different model
 
 The main server 9B BF16 checkpoint does **not** fit in 8 GB VRAM.  
-Laptop profile: `cyankiwi/Qwen3.5-2B-AWQ-4bit`.
+The laptop uses the `laptop` profile from `configs/model-profiles.yaml` (default `cyankiwi/Qwen3.5-2B-AWQ-4bit`).
 
-**Weights** copy with rsync (`22-sync-models.sh`). **Artifacts** (datasets/runs/checkpoints) use RustFS S3 on the head — not rsync.
+Change the profile or override it in `/etc/ai-platform/laptop-worker.env`:
+
+```dotenv
+MODEL_PROFILE=laptop
+# LAPTOP_MODEL_ID=org/small-model
+```
+
+**Weights** copy with rsync (`22-sync-models.sh`). **Artifacts** (datasets/runs/checkpoints) use RustFS S3 on the head — not rsync. MLflow is private to the head; use SSH/port-forward if you need the UI from the laptop.
+
+If you customize the head registry, copy `model-profiles.yaml` to the laptop or set `LAPTOP_MODEL_ID` explicitly. The laptop does not run inference in this path; it joins Ray as a worker.
 
 ## Install order
 
@@ -47,7 +56,10 @@ RAY_HEAD_ADDRESS=192.168.1.217:6379
 # RAY_HEAD_TAILSCALE_HOST=...
 # fallback: ray-head.local
 
-LAPTOP_MODEL_ID=cyankiwi/Qwen3.5-2B-AWQ-4bit
+# Profile is resolved by scripts/modelctl.sh; path is derived from model_id.
+MODEL_PROFILE=laptop
+# Optional override:
+# LAPTOP_MODEL_ID=org/small-model
 MODEL_SYNC_SOURCE=ai-sync@ray-head.local:
 MODEL_SYNC_SSH_IDENTITY=/etc/ai-platform/ssh/id_ed25519
 ```
@@ -81,7 +93,7 @@ sudo bash -lc 'set -a; source /etc/ai-platform/rustfs-client.env; set +a
   rc bucket list platform/'
 ```
 
-Expect buckets: `datasets`, `runs`, `checkpoints`, `releases`, `benchmarks`.
+Expect buckets: `datasets`, `runs`, `checkpoints`, `releases`, `benchmarks`, `mlflow`.
 
 ### SSH key for model sync
 

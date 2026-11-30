@@ -24,6 +24,7 @@ class MainServerTemplateTests(unittest.TestCase):
             "setup/main-server/18-verify-main-server.sh",
             "setup/main-server/19-download-and-serve-model.sh",
             "setup/main-server/20-install-monitoring.sh",
+            "setup/main-server/21-install-mlflow.sh",
         ]
         for relative in scripts:
             path = REPOSITORY_ROOT / relative
@@ -77,10 +78,12 @@ class MainServerTemplateTests(unittest.TestCase):
         content = (REPOSITORY_ROOT / "examples/main-server/platform.env.example").read_text(
             encoding="utf-8"
         )
-        self.assertIn("unsloth/Qwen3.5-9B", content)
+        self.assertIn("MODEL_PROFILE=main", content)
+        self.assertIn("MODEL_ID=org/model-name", content)
         self.assertIn("INFERENCE_ENGINE=vllm", content)
         self.assertIn("VLLM_IMAGE=vllm/vllm-openai:v0.34.0", content)
         self.assertIn("SGLANG_IMAGE=lmsysorg/sglang:latest", content)
+        self.assertIn("MLFLOW_TRACKING_URI=http://127.0.0.1:5000", content)
         self.assertIn("REMOTE_API_KEY=", content)
         self.assertNotRegex(content, re.compile(r"^REMOTE_API_KEY=\S+", re.M))
         self.assertNotIn("sk-", content)

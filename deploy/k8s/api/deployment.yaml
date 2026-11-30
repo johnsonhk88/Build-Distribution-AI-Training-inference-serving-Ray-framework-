@@ -29,13 +29,15 @@ spec:
               value: "8088"
             - name: INFERENCE_UPSTREAM
               value: http://inference:8000
-            - name: INFERENCE_ENGINE
-              value: vllm
             - name: REMOTE_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: api-credentials
                   key: remote-api-key
+          envFrom:
+            - configMapRef:
+                name: api-model
+                optional: true
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true

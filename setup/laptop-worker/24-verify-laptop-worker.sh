@@ -28,8 +28,24 @@ nvidia-smi >/dev/null
 address=$(discover_ray_head)
 printf 'Discovered Ray head: %s\n' "$address"
 
-model_name=${LAPTOP_MODEL_ID:-cyankiwi/Qwen3.5-2B-AWQ-4bit}
-model_path="$AI_PLATFORM_MODELS_DIR/$model_name"
+laptop_env="$AI_PLATFORM_ETC_DIR/laptop-worker.env"
+if [ -f "$laptop_env" ] && [ "${EUID}" -eq 0 ]; then
+    load_env_file "$laptop_env" || true
+fi
+
+model_name=${LAPTOP_MODEL_ID:-}
+repo_root=$(cd -- "$script_directory/../.." && pwd)
+modelctl="$repo_root/scripts/modelctl.sh"
+model_args=(--profile "${MODEL_PROFILE:-laptop}")
+if [ -n "$model_name" ]; then
+    model_args+=(--model-id "$model_name")
+fi
+if ! model_environment=$("$modelctl" env --format env "${model_args[@]}"); then
+    exit 1
+fi
+# shellcheck disable=SC2046
+eval "$model_environment"
+model_path="$MODEL_HOST_PATH"
 if [ ! -d "$model_path" ]; then
     installer_error "approved laptop model missing at $model_path — run 22-sync-models.sh"
     exit 1

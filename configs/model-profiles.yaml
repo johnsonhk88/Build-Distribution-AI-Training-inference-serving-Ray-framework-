@@ -1,16 +1,103 @@
+# Model registry for download, serving, evaluation, and training metadata.
+#
+# Copy to /etc/ai-platform/model-profiles.yaml to customize without editing the repo.
+# Precedence at runtime:
+#   CLI flag > environment > this profile > default profile > generic fallback
+#
+# The host model path is derived as <models-dir>/<model_id> unless `path` is set.
+# The models directory is /var/lib/ai-platform/models on the host.
+
+default_profile: main
+
 profiles:
-  - profile_id: qwen35-9b-main
+  - profile_id: main
     model_id: unsloth/Qwen3.5-9B
+    revision: ""
     node_role: main-server
+    engine: vllm
     precision: bf16
     text_only: true
     max_model_len: 4096
+    gpu_memory_utilization: 0.90
+    dtype: auto
+    trust_remote_code: true
     minimum_free_vram_gib: 27
+    vllm:
+      tool_call_parser: hermes
+      reasoning_parser: qwen3
+      language_model_only: true
+      extra_args: []
+    sglang:
+      tool_call_parser: qwen25
+      reasoning_parser: qwen3
+      extra_args: []
+    training:
+      base_model_id: unsloth/Qwen3.5-9B
+      method: lora
+      lora_r: 16
+      lora_alpha: 32
+      lora_dropout: 0.05
+      max_seq_length: 4096
+      target_modules: all-linear
+      mlflow_experiment: ai-platform-training
+    evaluation:
+      dataset: ""
+      metrics:
+        - latency
+        - exact_match
 
-  - profile_id: qwen35-2b-laptop
+  - profile_id: laptop
     model_id: cyankiwi/Qwen3.5-2B-AWQ-4bit
+    revision: ""
     node_role: laptop-worker
+    engine: vllm
     precision: awq-4bit
     text_only: true
     max_model_len: 4096
+    gpu_memory_utilization: 0.90
+    dtype: auto
+    trust_remote_code: true
     minimum_free_vram_gib: 6
+    vllm:
+      extra_args: []
+    sglang:
+      extra_args: []
+    training:
+      base_model_id: ""
+      method: lora
+      mlflow_experiment: ai-platform-training
+    evaluation:
+      dataset: ""
+      metrics:
+        - latency
+
+  # Template used for ad-hoc `--model-id` without a dedicated profile.
+  # No model-specific parsers or chat templates are assumed.
+  - profile_id: generic
+    model_id: ""
+    revision: ""
+    node_role: main-server
+    engine: vllm
+    precision: auto
+    text_only: false
+    max_model_len: 4096
+    gpu_memory_utilization: 0.90
+    dtype: auto
+    trust_remote_code: false
+    minimum_free_vram_gib: 0
+    vllm:
+      extra_args: []
+    sglang:
+      extra_args: []
+    training:
+      method: lora
+      lora_r: 16
+      lora_alpha: 32
+      lora_dropout: 0.05
+      max_seq_length: 4096
+      target_modules: all-linear
+      mlflow_experiment: ai-platform-training
+    evaluation:
+      dataset: ""
+      metrics:
+        - latency

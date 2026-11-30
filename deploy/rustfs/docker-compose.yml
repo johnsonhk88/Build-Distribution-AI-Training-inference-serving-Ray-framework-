@@ -30,6 +30,9 @@ services:
     volumes:
       - ${RUSTFS_DATA_DIR:-/var/lib/ai-platform/rustfs}:/data
       - ${RUSTFS_LOG_DIR:-/var/lib/ai-platform/logs/rustfs}:/var/log/rustfs
+    networks:
+      - default
+      - ai-platform
     healthcheck:
       test:
         [
@@ -42,3 +45,8 @@ services:
       timeout: 5s
       retries: 8
       start_period: 20s
+
+networks:
+  default:
+  ai-platform:
+    name: ai-platform

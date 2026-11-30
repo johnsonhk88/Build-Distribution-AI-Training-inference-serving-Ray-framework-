@@ -22,4 +22,7 @@ class Settings(BaseSettings):
     )
     host: str = Field(default="127.0.0.1", validation_alias="REMOTE_API_HOST")
     port: int = Field(default=8088, validation_alias="REMOTE_API_PORT")
-    model_id: str = Field(default="unsloth/Qwen3.5-9B", validation_alias="MODEL_ID")
+    model_id: str = Field(default="", validation_alias="MODEL_ID")
+    model_profile: str = Field(default="", validation_alias="MODEL_PROFILE")
+    served_model_name: str = Field(default="", validation_alias="SERVED_MODEL_NAME")
+    mlflow_tracking_uri: str = Field(default="", validation_alias="MLFLOW_TRACKING_URI")

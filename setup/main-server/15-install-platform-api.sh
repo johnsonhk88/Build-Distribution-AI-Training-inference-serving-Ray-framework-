@@ -25,6 +25,9 @@ repo_root=$(cd -- "$script_directory/../.." && pwd)
 venv_dir="$AI_PLATFORM_ROOT/venv"
 env_file="$AI_PLATFORM_ETC_DIR/main-server.env"
 host_stack="$repo_root/scripts/host-stack.sh"
+modelctl="$repo_root/scripts/modelctl.sh"
+app_dir="$AI_PLATFORM_ROOT/app"
+models_config="$AI_PLATFORM_ETC_DIR/model-profiles.yaml"
 
 ensure_directory "$AI_PLATFORM_ROOT" 0750
 ensure_directory "$AI_PLATFORM_ETC_DIR" 0750
@@ -39,11 +42,26 @@ if [ ! -f "$env_file" ]; then
     fi
 fi
 
+if [ ! -f "$models_config" ]; then
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        printf 'DRY RUN: would create %s from configs/model-profiles.yaml\n' "$models_config"
+    else
+        install -m 0640 "$repo_root/configs/model-profiles.yaml" "$models_config"
+        chown "root:$AI_PLATFORM_GROUP" "$models_config"
+    fi
+fi
+
 run python3 -m venv "$venv_dir"
 run "$venv_dir/bin/pip" install --upgrade pip
-run "$venv_dir/bin/pip" install -e "$repo_root[api]"
+run "$venv_dir/bin/pip" install -e "$repo_root[api,download]"
 run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
 run install -m 0755 "$host_stack" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+run install -m 0755 "$modelctl" "$AI_PLATFORM_ROOT/bin/modelctl.sh"
+run install -d -m 0755 "$app_dir"
+run rsync -a --delete "$repo_root/configs/" "$app_dir/configs/"
+run rsync -a --delete "$repo_root/src/" "$app_dir/src/"
+run install -d -m 0755 "$app_dir/scripts"
+run rsync -a --delete "$repo_root/scripts/" "$app_dir/scripts/"
 run "$host_stack" up api
 
 if [ "${DRY_RUN:-0}" = "1" ]; then

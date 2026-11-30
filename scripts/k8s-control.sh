@@ -11,10 +11,11 @@ repo_root=$(cd -- "$script_directory/.." && pwd)
 usage() {
     printf 'Usage: %s [--dry-run] <command> [args]\n' "${0##*/}"
     printf '  status\n'
-    printf '  logs <api|inference|rustfs|ray>\n'
-    printf '  restart <api|inference|rustfs>\n'
+    printf '  logs <api|inference|rustfs|ray|mlflow>\n'
+    printf '  restart <api|inference|rustfs|mlflow>\n'
     printf '  engine vllm|sglang\n'
-    printf '  port-forward [api|inference|rustfs|ray-dashboard]\n'
+    printf '  model <profile|--model-id ORG/NAME> [--engine vllm|sglang]\n'
+    printf '  port-forward [api|inference|rustfs|mlflow|ray-dashboard]\n'
 }
 
 DRY_RUN=${DRY_RUN:-0}
@@ -50,6 +51,7 @@ case "$cmd" in
             api) k -n "$AI_PLATFORM_NS" logs deploy/api --tail=50 ;;
             inference) k -n "$AI_PLATFORM_NS" logs deploy/inference --tail=50 ;;
             rustfs) k -n "$AI_PLATFORM_NS" logs sts/rustfs --tail=50 ;;
+            mlflow) k -n "$AI_PLATFORM_NS" logs deploy/mlflow --tail=50 ;;
             ray) k -n "$AI_PLATFORM_NS" logs -l ray.io/node-type=head --tail=50 ;;
             *) printf 'unknown logs target\n' >&2; exit 2 ;;
         esac
@@ -60,6 +62,7 @@ case "$cmd" in
             api) k -n "$AI_PLATFORM_NS" rollout restart deploy/api ;;
             inference) k -n "$AI_PLATFORM_NS" rollout restart deploy/inference ;;
             rustfs) k -n "$AI_PLATFORM_NS" rollout restart sts/rustfs ;;
+            mlflow) k -n "$AI_PLATFORM_NS" rollout restart deploy/mlflow ;;
             *) printf 'unknown restart target\n' >&2; exit 2 ;;
         esac
         ;;
@@ -70,6 +73,9 @@ case "$cmd" in
             vllm|sglang)
                 k apply -k "$repo_root/deploy/k8s/inference/overlays/$engine"
                 k -n "$AI_PLATFORM_NS" rollout status deploy/inference --timeout=900s
+                k -n "$AI_PLATFORM_NS" patch configmap api-model --type merge \
+                    -p "{\"data\":{\"INFERENCE_ENGINE\":\"$engine\"}}" >/dev/null 2>&1 || true
+                k -n "$AI_PLATFORM_NS" rollout restart deploy/api >/dev/null 2>&1 || true
                 ;;
             *)
                 printf 'engine must be vllm or sglang\n' >&2
@@ -77,12 +83,25 @@ case "$cmd" in
                 ;;
         esac
         ;;
+    model)
+        if [ "$#" -eq 0 ]; then
+            printf 'model requires a profile or --model-id\n' >&2
+            exit 2
+        fi
+        case "$1" in
+            -*) ;;
+            *) set -- --profile "$@" ;;
+        esac
+        "$repo_root/setup/kubernetes/34-deploy-inference.sh" "$@"
+        "$repo_root/setup/kubernetes/35-deploy-api.sh" "$@"
+        ;;
     port-forward)
         target=${1:-api}
         case "$target" in
             api) k -n "$AI_PLATFORM_NS" port-forward svc/api 8088:8088 ;;
             inference) k -n "$AI_PLATFORM_NS" port-forward svc/inference 8000:8000 ;;
             rustfs) k -n "$AI_PLATFORM_NS" port-forward svc/rustfs 9001:9001 ;;
+            mlflow) k -n "$AI_PLATFORM_NS" port-forward svc/mlflow 5000:5000 ;;
             ray-dashboard) k -n "$AI_PLATFORM_NS" port-forward svc/ai-platform-ray-head-svc 8265:8265 ;;
             *) printf 'unknown port-forward target\n' >&2; exit 2 ;;
         esac

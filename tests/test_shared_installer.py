@@ -99,6 +99,7 @@ class SharedInstallerTests(unittest.TestCase):
                 "RUSTFS_ACCESS_KEY=aiplatform\nS3_ENDPOINT=http://127.0.0.1:9000\n"
                 "REMOTE_API_KEY=key\nNGROK_AUTHTOKEN=token\nCLOUDFLARE_TUNNEL=tunnel\n"
                 "RAY_ADDRESS=address\nMODEL_NAME=model\nTRUSTED_HOST=host\n"
+                "MLFLOW_TRACKING_URI=http://127.0.0.1:5000\nLAPTOP_MODEL_ID=org/small\n"
                 "SSH_PORT=22\nVLLM_HOST=host\nINFERENCE_ENGINE=vllm\n"
                 "SGLANG_IMAGE=lmsysorg/sglang:latest\nGPU_MEMORY_UTILIZATION=0.90\n"
                 "GRAFANA_ADMIN_USER=admin\nPROMETHEUS_RETENTION=30d\n",

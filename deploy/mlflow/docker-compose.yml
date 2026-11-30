@@ -1,0 +1,53 @@
+# Private MLflow tracking server for the host fallback.
+# UI/API binds loopback only: 127.0.0.1:5000. Do not tunnel :5000.
+# Metadata is SQLite on /var/lib/ai-platform/mlflow; artifacts go to RustFS.
+
+name: ai-platform-mlflow
+
+services:
+  mlflow:
+    image: ${MLFLOW_IMAGE:-ai-platform-mlflow:local}
+    container_name: ai-platform-mlflow
+    restart: unless-stopped
+    user: "1000:1000"
+    security_opt:
+      - "no-new-privileges:true"
+    entrypoint: ["mlflow"]
+    command:
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - ${MLFLOW_BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}
+      - --artifacts-destination
+      - s3://${MLFLOW_ARTIFACT_BUCKET:-mlflow}
+      - --serve-artifacts
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: ${RUSTFS_ENDPOINT:-http://rustfs:9000}
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - /var/lib/ai-platform/mlflow:/mlflow
+    networks:
+      - ai-platform
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+networks:
+  ai-platform:
+    name: ai-platform

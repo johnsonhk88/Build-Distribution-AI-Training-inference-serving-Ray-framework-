@@ -22,6 +22,7 @@ class RustfsReplacementTests(unittest.TestCase):
         self.assertIn("9000:9000", content)
         self.assertIn("/health", content)
         self.assertIn("/var/lib/ai-platform/rustfs", content)
+        self.assertIn("ai-platform", content)
         self.assertNotIn("minio/minio", content)
         self.assertNotIn("0.0.0.0:9001", content)
 
@@ -87,6 +88,7 @@ class RustfsReplacementTests(unittest.TestCase):
         path = REPOSITORY_ROOT / "scripts/ensure_s3_buckets.py"
         self.assertTrue(path.is_file())
         self.assertIn("datasets", path.read_text(encoding="utf-8"))
+        self.assertIn("mlflow", path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

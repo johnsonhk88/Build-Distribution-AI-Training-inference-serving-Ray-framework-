@@ -19,6 +19,16 @@ spec:
       containers:
         - name: engine
           image: vllm/vllm-openai:v0.34.0
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/opt/launch/launch.py"]
+          env:
+            - name: INFERENCE_ENGINE
+              value: vllm
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          envFrom:
+            - configMapRef:
+                name: inference-model
           ports:
             - name: http
               containerPort: 8000
@@ -28,8 +38,11 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
           volumeMounts:
-            - name: model
-              mountPath: /model
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: launch
+              mountPath: /opt/launch
               readOnly: true
           readinessProbe:
             httpGet:
@@ -38,28 +51,11 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 15
             failureThreshold: 40
-          command:
-            - python3
-            - -m
-            - vllm.entrypoints.openai.api_server
-            - --model
-            - /model
-            - --host
-            - "0.0.0.0"
-            - --port
-            - "8000"
-            - --served-model-name
-            - unsloth/Qwen3.5-9B
-            - --max-model-len
-            - "4096"
-            - --gpu-memory-utilization
-            - "0.90"
-            - --dtype
-            - auto
-            - --trust-remote-code
-            - --language-model-only
       volumes:
-        - name: model
+        - name: models
           hostPath:
-            path: /var/lib/ai-platform/models/unsloth/Qwen3.5-9B
+            path: /var/lib/ai-platform/models
             type: Directory
+        - name: launch
+          configMap:
+            name: inference-launch

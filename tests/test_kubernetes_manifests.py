@@ -19,7 +19,12 @@ class KubernetesManifestTests(unittest.TestCase):
         self.assertIn("nvidia.com/gpu", content)
         self.assertIn('nvidia.com/gpu: "1"', content)
         self.assertIn("readOnly: true", content)
-        self.assertIn("/var/lib/ai-platform/models/unsloth/Qwen3.5-9B", content)
+        self.assertIn("path: /var/lib/ai-platform/models", content)
+        self.assertIn("mountPath: /models", content)
+        self.assertIn("name: inference-model", content)
+        self.assertIn("name: inference-launch", content)
+        self.assertIn("/opt/launch/launch.py", content)
+        self.assertNotIn("unsloth/Qwen3.5-9B", content)
         self.assertNotIn("hostNetwork: true", content)
         self.assertNotIn("privileged: true", content)
 
@@ -28,13 +33,17 @@ class KubernetesManifestTests(unittest.TestCase):
         sglang = read("deploy/k8s/inference/overlays/sglang/kustomization.yaml")
         self.assertIn("vllm/vllm-openai:v0.34.0", vllm)
         self.assertIn("lmsysorg/sglang:latest", sglang)
-        self.assertIn("sglang.launch_server", sglang)
+        self.assertIn("INFERENCE_ENGINE", sglang)
+        self.assertIn("value: sglang", sglang)
+        self.assertNotIn("unsloth/Qwen3.5-9B", sglang)
 
     def test_api_listens_in_cluster_and_uses_secret(self) -> None:
         content = read("deploy/k8s/api/deployment.yaml")
         self.assertIn("secretKeyRef", content)
         self.assertIn("api-credentials", content)
         self.assertIn("http://inference:8000", content)
+        self.assertIn("name: api-model", content)
+        self.assertNotIn("value: vllm", content)
         self.assertNotIn("REMOTE_API_KEY: ", content.split("secretKeyRef")[0][-80:])
 
     def test_rustfs_not_privileged(self) -> None:
@@ -65,6 +74,7 @@ class KubernetesManifestTests(unittest.TestCase):
             "setup/kubernetes/34-deploy-inference.sh",
             "setup/kubernetes/35-deploy-api.sh",
             "setup/kubernetes/36-verify-k8s.sh",
+            "setup/kubernetes/37-deploy-mlflow.sh",
         ]
         for relative in scripts:
             path = REPOSITORY_ROOT / relative

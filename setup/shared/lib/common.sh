@@ -77,7 +77,7 @@ load_env_file() {
 
         # Environment files are configuration, not arbitrary process environments.
         case "$name" in
-            AI_PLATFORM_*|HF_*|MINIO_*|RUSTFS_*|REMOTE_*|NGROK_*|CLOUDFLARE_*|RAY_*|MODEL_*|TRUSTED_*|SSH_*|VLLM_*|SGLANG_*|INFERENCE_*|GRAFANA_*|PROMETHEUS_*|GPU_*|S3_*)
+            AI_PLATFORM_*|HF_*|MINIO_*|RUSTFS_*|REMOTE_*|NGROK_*|CLOUDFLARE_*|RAY_*|MODEL_*|MLFLOW_*|LAPTOP_*|TRUSTED_*|SSH_*|VLLM_*|SGLANG_*|INFERENCE_*|GRAFANA_*|PROMETHEUS_*|GPU_*|S3_*)
                 ;;
             *)
                 installer_error "environment variable is not allowed at $environment_file:$line_number"
