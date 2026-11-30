@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-bucket-init
+  namespace: ai-platform
+  labels:
+    app.kubernetes.io/name: rustfs-bucket-init
+spec:
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: awscli
+          image: amazon/aws-cli:2.22.35
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              export AWS_ACCESS_KEY_ID="$RUSTFS_ACCESS_KEY"
+              export AWS_SECRET_ACCESS_KEY="$RUSTFS_SECRET_KEY"
+              export AWS_DEFAULT_REGION=us-east-1
+              for b in datasets runs checkpoints releases benchmarks; do
+                aws --endpoint-url http://rustfs:9000 s3 mb "s3://$b" 2>/dev/null || true
+              done
+              aws --endpoint-url http://rustfs:9000 s3 ls
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rustfs-credentials
+                  key: access-key
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rustfs-credentials
+                  key: secret-key
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000

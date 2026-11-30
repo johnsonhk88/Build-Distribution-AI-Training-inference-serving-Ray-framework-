@@ -23,17 +23,15 @@ fi
 
 repo_root=$(cd -- "$script_directory/../.." && pwd)
 example="$repo_root/examples/main-server/cloudflared-config.yml.example"
-unit_source="$repo_root/deploy/systemd/ai-platform-cloudflared.service"
 config_dir=/etc/cloudflared
 
 run install -d -m 0750 "$config_dir"
 run install -m 0640 "$example" "$config_dir/config.yml"
-run install -m 0644 "$unit_source" /etc/systemd/system/ai-platform-cloudflared.service
-run systemctl daemon-reload
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would install cloudflared unit targeting 127.0.0.1:8088 only\n'
+    printf 'DRY RUN: would install cloudflared config targeting 127.0.0.1:8088 only\n'
 else
-    printf 'cloudflared unit installed but not started.\n'
-    printf 'Place tunnel credentials under /etc/cloudflared/, enable Cloudflare Access, then: systemctl enable --now ai-platform-cloudflared\n'
+    printf 'cloudflared config installed but not started.\n'
+    printf 'Place tunnel credentials under /etc/cloudflared/, enable Cloudflare Access, then:\n'
+    printf '  sudo ./scripts/host-stack.sh up cloudflared\n'
 fi

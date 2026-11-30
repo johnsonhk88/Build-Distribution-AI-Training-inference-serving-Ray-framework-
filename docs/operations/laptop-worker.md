@@ -4,6 +4,8 @@ Hardware: **Ubuntu 24.04**, **RTX 4060 Laptop 8 GB**.
 
 Install and verify the **main server** first (Ray head + models + RustFS). See `README.md`.
 
+The laptop joins the **host Ray head** started by `host-stack.sh` (`up ray`), **not** the in-cluster KubeRay RayCluster. Keep host Ray running on the main server. Kubernetes worker join is not in this path yet.
+
 ## Why a different model
 
 The main server 9B BF16 checkpoint does **not** fit in 8 GB VRAM.  
@@ -100,6 +102,7 @@ On the main server, append that pubkey to `/var/lib/ai-sync/.ssh/authorized_keys
 sudo ./setup/laptop-worker/21-configure-rustfs-client.sh
 sudo MODEL_SYNC_SOURCE='ai-sync@ray-head.local:' ./setup/laptop-worker/22-sync-models.sh
 sudo ./setup/laptop-worker/23-discover-and-join-ray.sh
+# 23 writes /etc/ai-platform/ray-worker.env, installs host-stack.sh, and runs: host-stack.sh up worker
 sudo ./setup/laptop-worker/24-verify-laptop-worker.sh
 ```
 
@@ -119,10 +122,8 @@ sudo /opt/ai-platform/venv/bin/ray status
 ## Service management
 
 ```bash
-./scripts/service-control.sh list
-sudo ./scripts/service-control.sh start worker
-sudo ./scripts/service-control.sh stop worker
-sudo ./scripts/service-control.sh enable worker
-sudo ./scripts/service-control.sh disable worker
-./scripts/service-control.sh logs worker
+./scripts/host-stack.sh list
+sudo ./scripts/host-stack.sh up worker
+sudo ./scripts/host-stack.sh down worker
+./scripts/host-stack.sh logs worker
 ```

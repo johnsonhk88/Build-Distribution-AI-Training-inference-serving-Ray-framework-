@@ -59,7 +59,9 @@ EOF
     fi
 fi
 
-run bash -c "cd '$install_dir' && docker compose --env-file '$env_file' up -d"
+run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
+run install -m 0755 "$repo_root/scripts/host-stack.sh" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+run "$repo_root/scripts/host-stack.sh" up rustfs
 
 wait_for_health() {
     local i

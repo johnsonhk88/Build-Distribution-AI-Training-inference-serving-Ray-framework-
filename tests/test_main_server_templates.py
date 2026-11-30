@@ -66,15 +66,12 @@ class MainServerTemplateTests(unittest.TestCase):
                 self.assertNotIn(":9100", content)
                 self.assertNotIn(":9400", content)
 
-    def test_systemd_units_bind_private_services(self) -> None:
-        ray_head = (REPOSITORY_ROOT / "deploy/systemd/ai-platform-ray-head.service").read_text(
-            encoding="utf-8"
-        )
-        api = (REPOSITORY_ROOT / "deploy/systemd/ai-platform-api.service").read_text(encoding="utf-8")
-        self.assertIn("ray start --head", ray_head)
-        self.assertIn("--dashboard-host=127.0.0.1", ray_head)
-        self.assertIn("8088", api)
-        self.assertNotRegex(ray_head, re.compile(r"--dashboard-host=0\.0\.0\.0"))
+    def test_host_stack_binds_private_ray_dashboard(self) -> None:
+        host_stack = (REPOSITORY_ROOT / "scripts/host-stack.sh").read_text(encoding="utf-8")
+        self.assertIn("start --head", host_stack)
+        self.assertIn("--dashboard-host=127.0.0.1", host_stack)
+        self.assertIn("8088", host_stack)
+        self.assertNotRegex(host_stack, re.compile(r"--dashboard-host=0\.0\.0\.0"))
 
     def test_main_server_env_example_has_model_profiles_and_no_secrets(self) -> None:
         content = (REPOSITORY_ROOT / "examples/main-server/platform.env.example").read_text(

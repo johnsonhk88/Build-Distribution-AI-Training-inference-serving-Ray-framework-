@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+  namespace: ai-platform
+  labels:
+    app.kubernetes.io/name: inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inference
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inference
+        ai-platform.io/engine: vllm
+    spec:
+      containers:
+        - name: engine
+          image: vllm/vllm-openai:v0.34.0
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            limits:
+              nvidia.com/gpu: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: model
+              mountPath: /model
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /v1/models
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 40
+          command:
+            - python3
+            - -m
+            - vllm.entrypoints.openai.api_server
+            - --model
+            - /model
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "8000"
+            - --served-model-name
+            - unsloth/Qwen3.5-9B
+            - --max-model-len
+            - "4096"
+            - --gpu-memory-utilization
+            - "0.90"
+            - --dtype
+            - auto
+            - --trust-remote-code
+            - --language-model-only
+      volumes:
+        - name: model
+          hostPath:
+            path: /var/lib/ai-platform/models/unsloth/Qwen3.5-9B
+            type: Directory

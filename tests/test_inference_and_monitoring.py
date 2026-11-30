@@ -64,16 +64,13 @@ class InferenceAndMonitoringTests(unittest.TestCase):
         self.assertIn("name: ai-platform", content)
         self.assertNotIn("0.0.0.0:8000", content)
 
-    def test_inference_units_conflict_and_use_docker_launcher(self) -> None:
-        vllm = read("deploy/systemd/ai-platform-vllm.service")
-        sglang = read("deploy/systemd/ai-platform-sglang.service")
-        self.assertIn("Conflicts=ai-platform-sglang.service", vllm)
-        self.assertIn("Conflicts=ai-platform-vllm.service", sglang)
-        self.assertIn("INFERENCE_ENGINE=vllm", vllm)
-        self.assertIn("INFERENCE_ENGINE=sglang", sglang)
-        self.assertIn("serve_inference_docker.sh", vllm)
-        self.assertIn("serve_inference_docker.sh", sglang)
-        self.assertNotIn("serve_vllm_local.py", vllm)
+    def test_host_stack_switches_engines_via_docker_launcher(self) -> None:
+        host_stack = read("scripts/host-stack.sh")
+        self.assertIn("serve_inference_docker.sh", host_stack)
+        self.assertIn("engine", host_stack)
+        self.assertIn("sglang", host_stack)
+        self.assertNotIn("serve_vllm_local.py", host_stack)
+        self.assertFalse((REPOSITORY_ROOT / "deploy/systemd").exists())
 
     def test_monitoring_compose_binds_loopback_and_retains_tsdb(self) -> None:
         content = read("deploy/monitoring/docker-compose.yml")
@@ -114,14 +111,15 @@ class InferenceAndMonitoringTests(unittest.TestCase):
         self.assertNotIn("wheels.vllm.ai/nightly", content)
         self.assertIn("docker pull", content)
         self.assertIn("huggingface_hub>=2.0.0", content)
-        self.assertIn("ai-platform-sglang.service", content)
+        self.assertIn("host-stack.sh", content)
+        self.assertIn("engine", content)
 
-    def test_service_control_lists_sglang_and_monitoring(self) -> None:
-        content = read("scripts/service-control.sh")
+    def test_host_stack_lists_sglang_and_monitoring(self) -> None:
+        content = read("scripts/host-stack.sh")
         self.assertIn("sglang", content)
         self.assertIn("monitoring", content)
         result = subprocess.run(
-            ["bash", "scripts/service-control.sh", "--help"],
+            ["bash", "scripts/host-stack.sh", "--help"],
             cwd=REPOSITORY_ROOT,
             text=True,
             capture_output=True,

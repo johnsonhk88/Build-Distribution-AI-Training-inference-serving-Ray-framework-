@@ -24,16 +24,14 @@ fi
 repo_root=$(cd -- "$script_directory/../.." && pwd)
 config_dir="$AI_PLATFORM_ETC_DIR"
 example="$repo_root/examples/main-server/ngrok.yml.example"
-unit_source="$repo_root/deploy/systemd/ai-platform-ngrok.service"
 
 ensure_directory "$config_dir" 0750
 run install -m 0640 "$example" "$config_dir/ngrok.yml"
 run chown "root:$AI_PLATFORM_GROUP" "$config_dir/ngrok.yml"
-run install -m 0644 "$unit_source" /etc/systemd/system/ai-platform-ngrok.service
-run systemctl daemon-reload
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would install ngrok unit targeting 127.0.0.1:8088 only\n'
+    printf 'DRY RUN: would install ngrok config targeting 127.0.0.1:8088 only\n'
 else
-    printf 'ngrok unit installed but not started. Set NGROK_AUTHTOKEN, edit %s/ngrok.yml, then: systemctl enable --now ai-platform-ngrok\n' "$config_dir"
+    printf 'ngrok config installed but not started. Set NGROK_AUTHTOKEN, edit %s/ngrok.yml, then:\n' "$config_dir"
+    printf '  sudo ./scripts/host-stack.sh up ngrok\n'
 fi

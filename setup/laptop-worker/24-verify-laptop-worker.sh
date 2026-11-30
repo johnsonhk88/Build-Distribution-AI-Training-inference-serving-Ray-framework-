@@ -9,7 +9,7 @@ source "$script_directory/../shared/lib/platform-paths.sh"
 
 usage() {
     printf 'Usage: %s [--dry-run]\n' "${0##*/}"
-    printf 'Verify laptop GPU, discovery, model path, and worker unit.\n'
+    printf 'Verify laptop GPU, discovery, model path, and host-stack worker.\n'
 }
 
 case "${1:-}" in
@@ -19,7 +19,7 @@ esac
 [ "$#" -eq 0 ] || { usage >&2; exit 2; }
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would verify nvidia-smi, discover_ray_head, model profile path, and worker unit\n'
+    printf 'DRY RUN: would verify nvidia-smi, discover_ray_head, model profile path, and host-stack worker\n'
     exit 0
 fi
 
@@ -35,8 +35,8 @@ if [ ! -d "$model_path" ]; then
     exit 1
 fi
 
-if systemctl list-unit-files ai-platform-ray-worker.service >/dev/null 2>&1; then
-    systemctl is-enabled ai-platform-ray-worker.service >/dev/null 2>&1 || true
+if [ -x /opt/ai-platform/bin/host-stack.sh ]; then
+    /opt/ai-platform/bin/host-stack.sh status worker || true
 fi
 
 printf 'Laptop-worker verification completed.\n'

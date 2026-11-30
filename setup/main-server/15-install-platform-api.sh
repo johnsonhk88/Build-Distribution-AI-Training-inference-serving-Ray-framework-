@@ -22,9 +22,9 @@ if [ "${DRY_RUN:-0}" != "1" ]; then
 fi
 
 repo_root=$(cd -- "$script_directory/../.." && pwd)
-unit_source="$repo_root/deploy/systemd/ai-platform-api.service"
 venv_dir="$AI_PLATFORM_ROOT/venv"
 env_file="$AI_PLATFORM_ETC_DIR/main-server.env"
+host_stack="$repo_root/scripts/host-stack.sh"
 
 ensure_directory "$AI_PLATFORM_ROOT" 0750
 ensure_directory "$AI_PLATFORM_ETC_DIR" 0750
@@ -42,13 +42,12 @@ fi
 run python3 -m venv "$venv_dir"
 run "$venv_dir/bin/pip" install --upgrade pip
 run "$venv_dir/bin/pip" install -e "$repo_root[api]"
-run install -m 0644 "$unit_source" /etc/systemd/system/ai-platform-api.service
-run systemctl daemon-reload
-run systemctl enable ai-platform-api.service
-run systemctl restart ai-platform-api.service
+run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
+run install -m 0755 "$host_stack" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+run "$host_stack" up api
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would install platform API bound to 127.0.0.1:8088\n'
+    printf 'DRY RUN: would install platform API bound to 127.0.0.1:8088 via host-stack.sh\n'
 else
-    printf 'Platform API installed on 127.0.0.1:8088\n'
+    printf 'Platform API started on 127.0.0.1:8088 (host-stack, no systemd)\n'
 fi

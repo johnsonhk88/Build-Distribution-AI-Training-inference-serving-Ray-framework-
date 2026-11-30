@@ -8,7 +8,7 @@ source "$script_directory/../shared/lib/platform-paths.sh"
 
 usage() {
     printf 'Usage: %s [--dry-run]\n' "${0##*/}"
-    printf 'Verify main-server GPU, paths, Ray head unit, API health, and private bindings.\n'
+    printf 'Verify main-server GPU, paths, host-stack, API health, and private bindings.\n'
 }
 
 case "${1:-}" in
@@ -18,7 +18,7 @@ esac
 [ "$#" -eq 0 ] || { usage >&2; exit 2; }
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would verify nvidia-smi, platform paths, ray-head unit, and http://127.0.0.1:8088/health\n'
+    printf 'DRY RUN: would verify nvidia-smi, platform paths, host-stack, and http://127.0.0.1:8088/health\n'
     exit 0
 fi
 
@@ -27,8 +27,10 @@ nvidia-smi >/dev/null
 validate_platform_paths
 [ -d "$AI_PLATFORM_MODELS_DIR" ] || { installer_error "models directory missing"; exit 1; }
 
-if systemctl is-enabled ai-platform-ray-head.service >/dev/null 2>&1; then
-    systemctl is-active --quiet ai-platform-ray-head.service || installer_error "ray-head service not active"
+if [ -x /opt/ai-platform/bin/host-stack.sh ]; then
+    /opt/ai-platform/bin/host-stack.sh status ray api rustfs || true
+elif [ -x "$script_directory/../../scripts/host-stack.sh" ]; then
+    "$script_directory/../../scripts/host-stack.sh" status ray api rustfs || true
 fi
 
 if curl -fsS http://127.0.0.1:8088/health >/dev/null 2>&1; then

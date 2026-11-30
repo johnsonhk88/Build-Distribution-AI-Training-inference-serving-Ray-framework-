@@ -1,0 +1,36 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ai-platform
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: Deployment
+      name: inference
+    patch: |-
+      - op: replace
+        path: /spec/template/metadata/labels/ai-platform.io~1engine
+        value: sglang
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: lmsysorg/sglang:latest
+      - op: replace
+        path: /spec/template/spec/containers/0/command
+        value:
+          - python3
+          - -m
+          - sglang.launch_server
+          - --model-path
+          - /model
+          - --host
+          - "0.0.0.0"
+          - --port
+          - "8000"
+          - --served-model-name
+          - unsloth/Qwen3.5-9B
+          - --context-length
+          - "4096"
+          - --mem-fraction-static
+          - "0.90"
+          - --enable-metrics
+          - --trust-remote-code

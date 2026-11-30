@@ -60,8 +60,8 @@ class LaptopWorkerTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("discover_ray_head", content)
-        self.assertIn("ray start --address=", content)
-        self.assertNotIn("ray start --head", content)
+        self.assertIn("start --address=", content)
+        self.assertNotIn("start --head", content)
 
 
 if __name__ == "__main__":

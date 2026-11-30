@@ -2,12 +2,14 @@
 
 Hardware: **Ubuntu 24.04**, **NVIDIA RTX PRO 4500 32 GB**.
 
-First-time install is in `README.md`. This page is **config, daily use, RustFS, and reinstall** after the stack exists.
+Kubernetes is the **primary** path (`docs/operations/kubernetes.md`). This page is the **direct-install fallback**: config, `host-stack.sh`, RustFS, and reinstall. No systemd.
 
-## Daily checklist
+## Daily checklist (direct install only)
+
+Kubernetes operators: `docs/operations/kubernetes.md` and `./scripts/k8s-control.sh status`.
 
 ```bash
-./scripts/service-control.sh list
+./scripts/host-stack.sh list
 
 curl -sS http://127.0.0.1:8088/health
 curl -sS http://127.0.0.1:8000/v1/models
@@ -69,7 +71,7 @@ Mode `0640`, owner `root:ai-platform`. Never commit real values.
 
 ```bash
 sudo nano /etc/ai-platform/main-server.env
-sudo systemctl restart ai-platform-api.service
+sudo ./scripts/host-stack.sh restart api
 ```
 
 ### `rustfs.env`
@@ -93,42 +95,34 @@ sudo systemctl restart ai-platform-api.service
 
 ## Service control
 
+No systemd and no boot autostart. Logs: `/var/lib/ai-platform/logs/*.log`.
+
 ```bash
-./scripts/service-control.sh list
-./scripts/service-control.sh status api vllm rustfs
+./scripts/host-stack.sh list
+./scripts/host-stack.sh status api vllm rustfs
 
-sudo ./scripts/service-control.sh enable                 # core: ray-head, api, vllm, rustfs
-sudo ./scripts/service-control.sh enable sglang          # stops vLLM
-sudo ./scripts/service-control.sh enable vllm            # stops SGLang
-sudo ./scripts/service-control.sh enable monitoring
-sudo ./scripts/service-control.sh stop vllm              # free GPU
-sudo ./scripts/service-control.sh restart api
-sudo ./scripts/service-control.sh disable ray-head api vllm rustfs
+sudo ./scripts/host-stack.sh up                 # core: ray, api, inference, rustfs
+sudo ./scripts/host-stack.sh engine sglang      # stops vLLM
+sudo ./scripts/host-stack.sh engine vllm
+sudo ./scripts/host-stack.sh up monitoring
+sudo ./scripts/host-stack.sh down vllm          # free GPU
+sudo ./scripts/host-stack.sh restart api
+sudo ./scripts/host-stack.sh down ray api vllm rustfs
 
-./scripts/service-control.sh logs vllm
-./scripts/service-control.sh logs api rustfs
-./scripts/service-control.sh --dry-run stop vllm
+./scripts/host-stack.sh logs vllm
+./scripts/host-stack.sh logs api rustfs
+./scripts/host-stack.sh --dry-run down vllm
 ```
 
-Do **not** `start all` — that starts optional tunnels and both GPU engines. `enable` with no args is core only. Name optional services explicitly.
+Do **not** `up all` — that starts optional tunnels. `up` with no args is core only.
 
-### Raw systemctl (fallback)
-
-```bash
-sudo systemctl status ai-platform-ray-head.service
-sudo systemctl status ai-platform-api.service
-sudo systemctl status ai-platform-vllm.service
-sudo systemctl status ai-platform-sglang.service
-sudo journalctl -u ai-platform-vllm.service -f
-```
-
-Reload units after repo changes:
+To drop leftover units from the old install:
 
 ```bash
-sudo install -m 0644 deploy/systemd/ai-platform-vllm.service /etc/systemd/system/
-sudo install -m 0644 deploy/systemd/ai-platform-sglang.service /etc/systemd/system/
+sudo ./scripts/host-stack.sh down
+sudo systemctl disable --now ai-platform-ray-head ai-platform-api ai-platform-vllm ai-platform-sglang 2>/dev/null || true
+sudo rm -f /etc/systemd/system/ai-platform-*.service
 sudo systemctl daemon-reload
-sudo ./scripts/service-control.sh enable vllm
 ```
 
 ## Inference
@@ -142,9 +136,7 @@ sudo ./scripts/service-control.sh enable vllm
 Switch:
 
 ```bash
-# 1) INFERENCE_ENGINE=sglang  (or vllm) in main-server.env
-sudo systemctl restart ai-platform-api.service
-sudo ./scripts/service-control.sh enable sglang
+sudo ./scripts/host-stack.sh engine sglang   # or: engine vllm
 ```
 
 Chat examples are in `README.md` and `examples/main-server/remote-api.http`. Always POST; pass `"chat_template_kwargs":{"enable_thinking":false}` for Qwen3.5.
@@ -163,8 +155,8 @@ S3-compatible artifact store (MinIO replacement). Not used for model weights.
 
 ```bash
 sudo grep -E '^RUSTFS_ACCESS_KEY=|^RUSTFS_SECRET_KEY=' /etc/ai-platform/rustfs.env
-sudo ./scripts/service-control.sh status rustfs
-sudo ./scripts/service-control.sh logs rustfs
+sudo ./scripts/host-stack.sh status rustfs
+sudo ./scripts/host-stack.sh logs rustfs
 ```
 
 Firewall `:9000` to the trusted LAN. **Never** tunnel 9000/9001.
@@ -173,14 +165,16 @@ Old MinIO data at `/var/lib/ai-platform/minio` is unused (on-disk format is not 
 
 ## Reinstall / upgrade on an existing box
 
-This host may still have the July 2026 **native vLLM** unit and a missing editable API path. From this repo:
+This host may still have leftover **systemd units** and a missing editable API path. From this repo:
 
-1. Add `INFERENCE_ENGINE=vllm` (and image pins) to `/etc/ai-platform/main-server.env` if missing. Keep `REMOTE_API_KEY`.
+1. Remove old units (commands above). Add `INFERENCE_ENGINE=vllm` to `/etc/ai-platform/main-server.env` if missing. Keep `REMOTE_API_KEY`.
 2. Re-run **phase 15** so the API package points at this tree (`Big-Data-Disk1`, not the old disk path).
 3. Re-run **phase 13** for RustFS (does not use `minio/minio`).
-4. Re-run **phase 19** for Docker vLLM/SGLang (`serve_inference_docker.sh`, not `serve_vllm_local.py`).
-5. Optional **phase 20** for monitoring.
+4. Re-run **phase 19** for Docker vLLM/SGLang (`host-stack.sh engine`, not `serve_vllm_local.py`).
+5. Optional **phase 20** for host monitoring.
 6. `sudo ./setup/main-server/18-verify-main-server.sh`
+
+If you are moving to Kubernetes instead, skip 19’s running inference: download weights, `host-stack.sh down`, then `setup/kubernetes/30-preflight-k8s.sh`.
 
 ```bash
 sudo ./setup/main-server/15-install-platform-api.sh
@@ -206,10 +200,10 @@ Optional, loopback only: `docs/operations/monitoring.md`.
 
 | Issue | Fix |
 | --- | --- |
-| `ray: command not found` in unit | Re-run phase 12; unit must call `/opt/ai-platform/venv/bin/ray` |
+| `ray: command not found` | Re-run phase 12; host-stack uses `/opt/ai-platform/venv/bin/ray` |
 | Docker has no GPU | NVIDIA Container Toolkit; confirm `docker run --gpus all` |
 | Inference CUDA 13 error | Upgrade the host NVIDIA driver |
-| vLLM killed on stop during load | Avoid restart mid first-load; units already have long timeouts |
+| vLLM killed on stop during load | Avoid restart mid first-load; wait for `/v1/models` |
 | Permission denied under `/var/lib/ai-platform` | Add user to `ai-platform` group |
 | RustFS will not start | `chown 10001:10001` data/log dirs (phase 13 does this) |
 | API import errors after moving the repo | Re-run phase 15 |

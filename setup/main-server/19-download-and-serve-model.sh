@@ -8,7 +8,7 @@ source "$script_directory/../shared/lib/platform-paths.sh"
 
 usage() {
     printf 'Usage: %s [--dry-run]\n' "${0##*/}"
-    printf 'Download unsloth/Qwen3.5-9B and enable Docker vLLM or SGLang on 127.0.0.1:8000.\n'
+    printf 'Download unsloth/Qwen3.5-9B and start Docker vLLM or SGLang on 127.0.0.1:8000.\n'
 }
 
 case "${1:-}" in
@@ -27,8 +27,7 @@ model_path="$AI_PLATFORM_MODELS_DIR/unsloth/Qwen3.5-9B"
 app_dir="$AI_PLATFORM_ROOT/app"
 inference_dir="$AI_PLATFORM_ROOT/inference"
 env_file="$AI_PLATFORM_ETC_DIR/main-server.env"
-vllm_unit="$repo_root/deploy/systemd/ai-platform-vllm.service"
-sglang_unit="$repo_root/deploy/systemd/ai-platform-sglang.service"
+host_stack="$repo_root/scripts/host-stack.sh"
 
 read_env_value() {
     local key=$1
@@ -60,12 +59,8 @@ vllm_image=$(read_env_value VLLM_IMAGE "${VLLM_IMAGE:-vllm/vllm-openai:v0.34.0}"
 sglang_image=$(read_env_value SGLANG_IMAGE "${SGLANG_IMAGE:-lmsysorg/sglang:latest}")
 if [ "$engine" = sglang ]; then
     pull_image=$sglang_image
-    enable_unit=ai-platform-sglang.service
-    disable_unit=ai-platform-vllm.service
 else
     pull_image=$vllm_image
-    enable_unit=ai-platform-vllm.service
-    disable_unit=ai-platform-sglang.service
 fi
 
 ensure_directory "$AI_PLATFORM_MODELS_DIR" 0750
@@ -116,17 +111,15 @@ else
 fi
 run docker pull "$pull_image"
 
-run install -m 0644 "$vllm_unit" /etc/systemd/system/ai-platform-vllm.service
-run install -m 0644 "$sglang_unit" /etc/systemd/system/ai-platform-sglang.service
-run systemctl daemon-reload
-run systemctl disable --now "$disable_unit" >/dev/null 2>&1 || true
-run systemctl enable "$enable_unit"
-run systemctl restart "$enable_unit"
+run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
+run install -m 0755 "$host_stack" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+run chmod 0755 "$app_dir/scripts/host-stack.sh" 2>/dev/null || true
+run "$host_stack" engine "$engine"
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would download model and start Docker %s on 127.0.0.1:8000\n' "$engine"
+    printf 'DRY RUN: would download model and start Docker %s on 127.0.0.1:8000 via host-stack.sh\n' "$engine"
 else
-    printf '%s service enabled. Wait for model load, then:\n' "$engine"
+    printf '%s started via host-stack. Wait for model load, then:\n' "$engine"
     printf '  curl -sS http://127.0.0.1:8000/v1/models\n'
-    printf '  journalctl -u %s -f\n' "$enable_unit"
+    printf '  ./scripts/host-stack.sh logs %s\n' "$engine"
 fi

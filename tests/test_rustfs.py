@@ -58,12 +58,12 @@ class RustfsReplacementTests(unittest.TestCase):
         self.assertIn("RustFS", result.stderr)
         self.assertIn("DRY RUN", result.stdout)
 
-    def test_service_control_lists_rustfs_not_minio(self) -> None:
-        content = read("scripts/service-control.sh")
+    def test_host_stack_lists_rustfs_not_minio(self) -> None:
+        content = read("scripts/host-stack.sh")
         self.assertIn("rustfs", content)
         self.assertNotIn("minio", content.lower())
         result = subprocess.run(
-            ["bash", "scripts/service-control.sh", "--help"],
+            ["bash", "scripts/host-stack.sh", "--help"],
             cwd=REPOSITORY_ROOT,
             text=True,
             capture_output=True,

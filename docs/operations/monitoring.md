@@ -14,7 +14,7 @@ node-exporter           :9100  ┘         │
 
 ## Install (after phase 19)
 
-Optional. Loopback only — do not tunnel these ports. First-time main-server install is in `README.md`.
+Optional **host** stack (Docker Compose via `host-stack.sh`). Loopback only — do not tunnel these ports. This does **not** scrape Kubernetes pods. GPU Operator already runs DCGM in `gpu-operator-resources`. First-time install: `README.md`.
 
 ```bash
 sudo ./setup/main-server/20-install-monitoring.sh
@@ -47,13 +47,13 @@ sudo grep '^GRAFANA_ADMIN_PASSWORD=' /etc/ai-platform/monitoring.env
 
 ## Service control
 
-Monitoring is **optional** (not in default `enable`).
+Monitoring is **optional** (not in core `host-stack.sh up`).
 
 ```bash
-sudo ./scripts/service-control.sh enable monitoring
-sudo ./scripts/service-control.sh status monitoring
-./scripts/service-control.sh logs monitoring
-sudo ./scripts/service-control.sh stop monitoring
+sudo ./scripts/host-stack.sh up monitoring
+sudo ./scripts/host-stack.sh status monitoring
+./scripts/host-stack.sh logs monitoring
+sudo ./scripts/host-stack.sh down monitoring
 ```
 
 ## Scrape layout
@@ -95,7 +95,7 @@ PROMETHEUS_RETENTION_SIZE=20GB
 Restart after edits:
 
 ```bash
-sudo ./scripts/service-control.sh restart monitoring
+sudo ./scripts/host-stack.sh restart monitoring
 ```
 
 ## PromQL (capacity)

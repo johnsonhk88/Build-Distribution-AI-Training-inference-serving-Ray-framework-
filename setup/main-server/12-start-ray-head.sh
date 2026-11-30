@@ -8,7 +8,7 @@ source "$script_directory/../shared/lib/platform-paths.sh"
 
 usage() {
     printf 'Usage: %s [--dry-run]\n' "${0##*/}"
-    printf 'Create platform venv with Ray, install and enable private Ray head unit.\n'
+    printf 'Create platform venv with Ray and start the private Ray head via host-stack.sh.\n'
 }
 
 case "${1:-}" in
@@ -22,9 +22,9 @@ if [ "${DRY_RUN:-0}" != "1" ]; then
 fi
 
 repo_root=$(cd -- "$script_directory/../.." && pwd)
-unit_source="$repo_root/deploy/systemd/ai-platform-ray-head.service"
 venv_dir="$AI_PLATFORM_ROOT/venv"
 ray_bin="$venv_dir/bin/ray"
+host_stack="$repo_root/scripts/host-stack.sh"
 
 ensure_directory "$AI_PLATFORM_ROOT" 0750
 run chown "root:$AI_PLATFORM_GROUP" "$AI_PLATFORM_ROOT"
@@ -42,16 +42,17 @@ if [ ! -x "$ray_bin" ]; then
     exit 1
 fi
 
-run install -d -m 0755 /etc/systemd/system
-run install -m 0644 "$unit_source" /etc/systemd/system/ai-platform-ray-head.service
-run systemctl daemon-reload
-run systemctl enable ai-platform-ray-head.service
-run systemctl restart ai-platform-ray-head.service
+run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
+run install -m 0755 "$host_stack" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+if [ -f "$repo_root/deploy/logrotate/ai-platform" ]; then
+    run install -m 0644 "$repo_root/deploy/logrotate/ai-platform" /etc/logrotate.d/ai-platform
+fi
+run "$host_stack" up ray
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would install Ray into %s and start private Ray head\n' "$venv_dir"
+    printf 'DRY RUN: would install Ray into %s and start private Ray head via host-stack.sh\n' "$venv_dir"
 else
-    printf 'Ray head service enabled using %s\n' "$ray_bin"
+    printf 'Ray head started using %s (host-stack, no systemd)\n' "$ray_bin"
     sleep 2
-    systemctl --no-pager --full status ai-platform-ray-head.service || true
+    "$host_stack" status ray || true
 fi

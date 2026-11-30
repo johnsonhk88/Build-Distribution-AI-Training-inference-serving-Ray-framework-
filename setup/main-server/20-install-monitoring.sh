@@ -70,11 +70,10 @@ else
 fi
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: + docker compose -f %q --env-file %q up -d\n' \
-        "$monitoring_dir/docker-compose.yml" "$env_file"
+    printf 'DRY RUN: + %s up monitoring\n' "$repo_root/scripts/host-stack.sh"
     printf 'DRY RUN: would start Prometheus/Grafana/DCGM/node-exporter on loopback\n'
 else
-    docker compose -f "$monitoring_dir/docker-compose.yml" --env-file "$env_file" up -d
+    "$repo_root/scripts/host-stack.sh" up monitoring
     printf 'Monitoring started (private):\n'
     printf '  Prometheus  http://127.0.0.1:9090\n'
     printf '  Grafana     http://127.0.0.1:3000  (admin / password in %s)\n' "$env_file"

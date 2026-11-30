@@ -23,21 +23,20 @@ if [ "${DRY_RUN:-0}" != "1" ]; then
 fi
 
 repo_root=$(cd -- "$script_directory/../.." && pwd)
-unit_source="$repo_root/deploy/systemd/ai-platform-ray-worker.service"
+host_stack="$repo_root/scripts/host-stack.sh"
 address=$(discover_ray_head)
 
-run install -m 0644 "$unit_source" /etc/systemd/system/ai-platform-ray-worker.service
 run bash -c "printf 'RAY_HEAD_ADDRESS=%s\n' '$address' > '$AI_PLATFORM_ETC_DIR/ray-worker.env'"
 run chmod 0640 "$AI_PLATFORM_ETC_DIR/ray-worker.env"
-run systemctl daemon-reload
-run systemctl enable ai-platform-ray-worker.service
-run systemctl restart ai-platform-ray-worker.service
+run install -d -m 0755 "$AI_PLATFORM_ROOT/bin"
+run install -m 0755 "$host_stack" "$AI_PLATFORM_ROOT/bin/host-stack.sh"
+run env RAY_HEAD_ADDRESS="$address" "$host_stack" up worker
 
 # Explicit worker join command for dry-run visibility and manual recovery.
-run ray start --address="$address" --num-gpus=1 --block=false || true
+run "$AI_PLATFORM_ROOT/venv/bin/ray" start --address="$address" --num-gpus=1 --block=false || true
 
 if [ "${DRY_RUN:-0}" = "1" ]; then
-    printf 'DRY RUN: would join Ray worker to %s\n' "$address"
+    printf 'DRY RUN: would join Ray worker to %s via host-stack.sh\n' "$address"
 else
-    printf 'Laptop worker joined Ray head at %s\n' "$address"
+    printf 'Laptop worker joined Ray head at %s (host-stack, no systemd)\n' "$address"
 fi
