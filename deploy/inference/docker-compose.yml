@@ -1,0 +1,98 @@
+# Private Docker LLM inference. Profiles: vllm (default) | sglang.
+# Host bind is 127.0.0.1:8000. Prometheus scrapes via the ai-platform network.
+#
+# Image floors: VLLM_IMAGE >= vllm/vllm-openai:v0.17.0 (default v0.34.0),
+# SGLANG_IMAGE lmsysorg/sglang:latest.
+
+name: ai-platform-inference
+
+services:
+  vllm:
+    profiles: ["vllm"]
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.34.0}
+    container_name: ai-platform-vllm
+    gpus: all
+    ipc: host
+    restart: "no"
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      HF_XET_HIGH_PERFORMANCE: "1"
+    volumes:
+      - ${MODEL_PATH:-/var/lib/ai-platform/models/unsloth/Qwen3.5-9B}:/model:ro
+    command:
+      - --model
+      - /model
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --served-model-name
+      - ${MODEL_ID:-unsloth/Qwen3.5-9B}
+      - --max-model-len
+      - ${MAX_MODEL_LEN:-4096}
+      - --gpu-memory-utilization
+      - ${GPU_MEMORY_UTILIZATION:-0.90}
+      - --dtype
+      - auto
+      - --trust-remote-code
+      - --language-model-only
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - hermes
+      - --reasoning-parser
+      - qwen3
+    networks:
+      ai-platform:
+        aliases:
+          - vllm
+
+  sglang:
+    profiles: ["sglang"]
+    image: ${SGLANG_IMAGE:-lmsysorg/sglang:latest}
+    container_name: ai-platform-sglang
+    gpus: all
+    ipc: host
+    shm_size: "32g"
+    restart: "no"
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+      HF_XET_HIGH_PERFORMANCE: "1"
+    volumes:
+      - ${MODEL_PATH:-/var/lib/ai-platform/models/unsloth/Qwen3.5-9B}:/model:ro
+    entrypoint:
+      - python3
+      - -m
+      - sglang.launch_server
+    command:
+      - --model-path
+      - /model
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --served-model-name
+      - ${MODEL_ID:-unsloth/Qwen3.5-9B}
+      - --context-length
+      - ${MAX_MODEL_LEN:-4096}
+      - --mem-fraction-static
+      - ${MEM_FRACTION_STATIC:-0.90}
+      - --tool-call-parser
+      - qwen25
+      - --reasoning-parser
+      - qwen3
+      - --enable-metrics
+      - --trust-remote-code
+    networks:
+      ai-platform:
+        aliases:
+          - sglang
+
+networks:
+  ai-platform:
+    name: ai-platform

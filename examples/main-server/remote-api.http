@@ -11,7 +11,8 @@ Content-Type: application/json
   "messages": [
     {"role": "user", "content": "Explain distributed inference briefly."}
   ],
-  "max_tokens": 128
+  "max_tokens": 128,
+  "chat_template_kwargs": {"enable_thinking": false}
 }
 
 ### Queue a schema-validated training job

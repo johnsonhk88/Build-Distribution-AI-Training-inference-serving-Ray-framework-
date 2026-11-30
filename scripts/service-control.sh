@@ -5,21 +5,25 @@ set -euo pipefail
 script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$script_directory/../setup/shared/lib/common.sh"
 
-MINIO_COMPOSE_DIR=${MINIO_COMPOSE_DIR:-/opt/ai-platform/minio}
-MINIO_COMPOSE_FILE="$MINIO_COMPOSE_DIR/docker-compose.yml"
+RUSTFS_COMPOSE_DIR=${RUSTFS_COMPOSE_DIR:-/opt/ai-platform/rustfs}
+RUSTFS_COMPOSE_FILE="$RUSTFS_COMPOSE_DIR/docker-compose.yml"
+MONITORING_COMPOSE_DIR=${MONITORING_COMPOSE_DIR:-/opt/ai-platform/monitoring}
+MONITORING_COMPOSE_FILE="$MONITORING_COMPOSE_DIR/docker-compose.yml"
 DEFAULT_LOG_LINES=50
 
 CORE_SERVICES=(
     ray-head
     api
     vllm
-    minio
+    rustfs
 )
 
 OPTIONAL_SERVICES=(
     ngrok
     cloudflared
     worker
+    sglang
+    monitoring
 )
 
 ALL_SERVICES=("${CORE_SERVICES[@]}" "${OPTIONAL_SERVICES[@]}")
@@ -28,15 +32,22 @@ SYSTEMD_SERVICES=(
     ray-head
     api
     vllm
+    sglang
     ngrok
     cloudflared
     worker
+)
+
+COMPOSE_SERVICES=(
+    rustfs
+    monitoring
 )
 
 declare -A SERVICE_UNIT=(
     [ray-head]="ai-platform-ray-head.service"
     [api]="ai-platform-api.service"
     [vllm]="ai-platform-vllm.service"
+    [sglang]="ai-platform-sglang.service"
     [ngrok]="ai-platform-ngrok.service"
     [cloudflared]="ai-platform-cloudflared.service"
     [worker]="ai-platform-ray-worker.service"
@@ -59,18 +70,21 @@ usage() {
     printf '  all           All services (default for status/logs)\n'
     printf '  ray-head      Ray head node\n'
     printf '  api           FastAPI control API\n'
-    printf '  vllm          vLLM inference\n'
-    printf '  minio         MinIO object storage (Docker)\n'
+    printf '  vllm          vLLM inference (Docker, default engine)\n'
+    printf '  sglang        SGLang inference (Docker, mutually exclusive with vllm)\n'
+    printf '  rustfs        RustFS object storage (Docker, S3-compatible)\n'
+    printf '  monitoring    Prometheus/Grafana/DCGM (Docker, optional)\n'
     printf '  ngrok         ngrok tunnel (optional, must enable explicitly)\n'
     printf '  cloudflared   Cloudflare tunnel (optional, must enable explicitly)\n'
     printf '  worker        Ray worker node\n'
     printf '\n'
-    printf 'Note: "enable" with no args enables core services only (ray-head, api, vllm, minio).\n'
-    printf '      Tunnel and worker must be enabled explicitly by name.\n'
+    printf 'Note: "enable" with no args enables core services only (ray-head, api, vllm, rustfs).\n'
+    printf '      sglang, monitoring, tunnels, and worker must be enabled explicitly by name.\n'
+    printf '      vLLM and SGLang conflict; starting one stops the other.\n'
     printf '\n'
     printf 'Examples:\n'
     printf '  sudo %s stop all\n' "${0##*/}"
-    printf '  sudo %s disable ray-head api vllm minio\n' "${0##*/}"
+    printf '  sudo %s disable ray-head api vllm rustfs\n' "${0##*/}"
     printf '  sudo %s restart api\n' "${0##*/}"
     printf '  %s status\n' "${0##*/}"
     printf '  %s logs vllm\n' "${0##*/}"
@@ -85,6 +99,32 @@ is_systemd_service() {
         fi
     done
     return 1
+}
+
+is_compose_service() {
+    local service=$1
+    for s in "${COMPOSE_SERVICES[@]}"; do
+        if [ "$s" = "$service" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+compose_file_for() {
+    case "$1" in
+        rustfs) printf '%s' "$RUSTFS_COMPOSE_FILE" ;;
+        monitoring) printf '%s' "$MONITORING_COMPOSE_FILE" ;;
+        *) return 1 ;;
+    esac
+}
+
+compose_env_for() {
+    case "$1" in
+        rustfs) printf '%s' /etc/ai-platform/rustfs.env ;;
+        monitoring) printf '%s' /etc/ai-platform/monitoring.env ;;
+        *) printf '' ;;
+    esac
 }
 
 unit_name() {
@@ -156,17 +196,33 @@ systemctl_cmd() {
 }
 
 docker_compose_cmd() {
-    local action=$1
-    shift
-    if [ ! -f "$MINIO_COMPOSE_FILE" ]; then
-        installer_error "minio compose file not found: $MINIO_COMPOSE_FILE"
+    local service=$1
+    local action=$2
+    shift 2
+    local file envf
+    local -a cmd
+
+    file=$(compose_file_for "$service") || return 1
+    envf=$(compose_env_for "$service")
+    if [ ! -f "$file" ]; then
+        installer_error "compose file not found: $file"
         return 1
     fi
+    cmd=(docker compose -f "$file")
+    if [ -n "$envf" ] && [ -f "$envf" ]; then
+        cmd+=(--env-file "$envf")
+    fi
+    cmd+=("$action")
+    if [ "$#" -gt 0 ]; then
+        cmd+=("$@")
+    fi
     if [ "${DRY_RUN:-0}" = "1" ]; then
-        printf 'DRY RUN: + docker compose -f %q %s\n' "$MINIO_COMPOSE_FILE" "$action${*:+ $*}"
+        printf 'DRY RUN: +'
+        printf ' %q' "${cmd[@]}"
+        printf '\n'
         return 0
     fi
-    docker compose -f "$MINIO_COMPOSE_FILE" "$action" "$@"
+    "${cmd[@]}"
 }
 
 ##############################################################################
@@ -177,8 +233,8 @@ handle_start() {
     local service=$1
     if is_systemd_service "$service"; then
         systemctl_cmd "$(unit_name "$service")" start
-    elif [ "$service" = "minio" ]; then
-        docker_compose_cmd up -d
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" up -d
     fi
 }
 
@@ -186,8 +242,8 @@ handle_stop() {
     local service=$1
     if is_systemd_service "$service"; then
         systemctl_cmd "$(unit_name "$service")" stop
-    elif [ "$service" = "minio" ]; then
-        docker_compose_cmd stop
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" stop
     fi
 }
 
@@ -195,9 +251,9 @@ handle_restart() {
     local service=$1
     if is_systemd_service "$service"; then
         systemctl_cmd "$(unit_name "$service")" restart
-    elif [ "$service" = "minio" ]; then
-        docker_compose_cmd stop
-        docker_compose_cmd up -d
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" stop
+        docker_compose_cmd "$service" up -d
     fi
 }
 
@@ -205,8 +261,8 @@ handle_enable() {
     local service=$1
     if is_systemd_service "$service"; then
         systemctl_cmd "$(unit_name "$service")" enable --now
-    elif [ "$service" = "minio" ]; then
-        docker_compose_cmd up -d
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" up -d
     fi
 }
 
@@ -214,8 +270,8 @@ handle_disable() {
     local service=$1
     if is_systemd_service "$service"; then
         systemctl_cmd "$(unit_name "$service")" disable --now
-    elif [ "$service" = "minio" ]; then
-        docker_compose_cmd stop
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" stop
     fi
 }
 
@@ -244,16 +300,18 @@ handle_status_one() {
             enabled_text="disabled"
         fi
         printf '  %-13s  %-9s  %s\n' "$service" "$status_text" "$enabled_text"
-    elif [ "$service" = "minio" ]; then
+    elif is_compose_service "$service"; then
+        local file
+        file=$(compose_file_for "$service")
         if [ "${DRY_RUN:-0}" = "1" ]; then
             printf '  %-13s   dry-run\n' "$service"
             return
         fi
-        if [ ! -f "$MINIO_COMPOSE_FILE" ]; then
+        if [ ! -f "$file" ]; then
             printf '  %-13s  %-9s  (no compose file)\n' "$service" "missing"
             return
         fi
-        if docker compose -f "$MINIO_COMPOSE_FILE" ps --format '{{.Status}}' 2>/dev/null | grep -qi 'up'; then
+        if docker compose -f "$file" ps --format '{{.Status}}' 2>/dev/null | grep -qi 'up'; then
             status_text="running"
         else
             status_text="stopped"
@@ -270,12 +328,8 @@ handle_logs() {
         local unit
         unit=$(unit_name "$service")
         journalctl -u "$unit" --no-pager -n "$lines" --output=short-iso
-    elif [ "$service" = "minio" ]; then
-        if [ ! -f "$MINIO_COMPOSE_FILE" ]; then
-            installer_error "minio compose file not found: $MINIO_COMPOSE_FILE"
-            return 1
-        fi
-        docker compose -f "$MINIO_COMPOSE_FILE" logs --tail "$lines"
+    elif is_compose_service "$service"; then
+        docker_compose_cmd "$service" logs --tail "$lines"
     fi
 }
 
@@ -389,16 +443,18 @@ cmd_list() {
                     enabled_text="disabled"
                 fi
             fi
-        elif [ "$svc" = "minio" ]; then
+        elif is_compose_service "$svc"; then
             stype="docker"
+            local file
+            file=$(compose_file_for "$svc")
             if [ "${DRY_RUN:-0}" = "1" ]; then
                 status_text="dry-run"
                 enabled_text="dry-run"
-            elif [ ! -f "$MINIO_COMPOSE_FILE" ]; then
+            elif [ ! -f "$file" ]; then
                 status_text="missing"
                 enabled_text="-"
             else
-                if docker compose -f "$MINIO_COMPOSE_FILE" ps --format '{{.Status}}' 2>/dev/null | grep -qi 'up'; then
+                if docker compose -f "$file" ps --format '{{.Status}}' 2>/dev/null | grep -qi 'up'; then
                     status_text="running"
                 else
                     status_text="stopped"

@@ -1,0 +1,114 @@
+groups:
+  - name: inference
+    rules:
+      - alert: InferenceEngineDown
+        expr: max(up{job=~"vllm|sglang"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No LLM inference /metrics target is reachable"
+          description: >-
+            Both vLLM and SGLang scrape targets have been down for 2 minutes.
+            One unused engine target being DOWN is expected.
+
+      - alert: VLLMQueueBacklog
+        expr: sum(vllm:num_requests_waiting) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "vLLM request queue is backing up"
+          description: "Queue depth is {{ $value }}."
+
+      - alert: VLLMHighTTFT
+        expr: histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "vLLM p95 TTFT is above 2s"
+          description: "p95 TTFT is {{ $value }}s."
+
+      - alert: VLLMHighInterTokenLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[5m]))) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "vLLM p95 inter-token latency is above 100ms"
+          description: "p95 inter-token latency is {{ $value }}s."
+
+      - alert: VLLMKVCacheSaturated
+        expr: avg(vllm:kv_cache_usage_perc) > 0.9 and sum(vllm:num_requests_waiting) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "vLLM KV cache is saturated while requests are waiting"
+          description: "KV-cache fill is {{ $value }}."
+
+      - alert: SGLangQueueBacklog
+        expr: sum(sglang:num_queue_reqs) > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SGLang request queue is backing up"
+          description: "Queue depth is {{ $value }}."
+
+      - alert: SGLangHighTTFT
+        expr: histogram_quantile(0.95, sum by (le) (rate(sglang:time_to_first_token_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SGLang p95 TTFT is above 2s"
+          description: "p95 TTFT is {{ $value }}s."
+
+      - alert: SGLangKVCacheSaturated
+        expr: avg(sglang:token_usage) > 0.9 and sum(sglang:num_queue_reqs) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SGLang KV cache is saturated while requests are waiting"
+          description: "KV-cache fill is {{ $value }}."
+
+  - name: gpu-host
+    rules:
+      - alert: DCGMTargetDown
+        expr: up{job="dcgm"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DCGM exporter is not being scraped"
+          description: "GPU utilization and framebuffer panels will be empty."
+
+      - alert: NodeExporterDown
+        expr: up{job="node"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "node-exporter is not being scraped"
+          description: "Host CPU and memory panels will be empty."
+
+      - alert: GPUHighTemperature
+        expr: DCGM_FI_DEV_GPU_TEMP > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU temperature is above 85C"
+          description: "GPU {{ $labels.gpu }} temperature is {{ $value }}C."
+
+      - alert: GPUHighVRAM
+        expr: DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) > 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU framebuffer is above 95%"
+          description: "GPU {{ $labels.gpu }} VRAM fill is {{ $value }}."

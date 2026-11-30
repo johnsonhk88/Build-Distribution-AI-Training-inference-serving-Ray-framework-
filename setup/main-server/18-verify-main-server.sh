@@ -37,4 +37,22 @@ else
     printf 'API health: not running yet (install phase 15 first)\n'
 fi
 
+if curl -fsS http://127.0.0.1:8000/v1/models >/dev/null 2>&1; then
+    printf 'Inference /v1/models: ok\n'
+else
+    printf 'Inference: not running yet (install phase 19; INFERENCE_ENGINE=vllm|sglang)\n'
+fi
+
+if curl -fsS http://127.0.0.1:9000/health >/dev/null 2>&1; then
+    printf 'RustFS health: ok\n'
+else
+    printf 'RustFS: not running yet (install phase 13)\n'
+fi
+
+if curl -fsS http://127.0.0.1:9090/-/ready >/dev/null 2>&1; then
+    printf 'Prometheus ready: ok\n'
+else
+    printf 'Prometheus: not running (optional phase 20)\n'
+fi
+
 printf 'Main-server verification completed.\n'

@@ -7,7 +7,6 @@ src/*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.superpowers/
 *.env
 .env
 /etc/
@@ -17,6 +16,7 @@ models/
 checkpoints/
 artifacts/
 minio-data/
+rustfs-data/
 *.log
 .DS_Store
 .coverage

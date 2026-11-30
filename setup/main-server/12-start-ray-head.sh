@@ -34,7 +34,7 @@ if [ ! -x "$venv_dir/bin/python" ]; then
 fi
 
 run "$venv_dir/bin/pip" install --upgrade pip
-# Core Ray for head/worker control plane. vLLM/serve extras come in later inference phase.
+# Core Ray for head/worker control plane. Docker vLLM/SGLang come in the inference phase.
 run "$venv_dir/bin/pip" install "ray[default]>=2.40.0"
 
 if [ ! -x "$ray_bin" ]; then

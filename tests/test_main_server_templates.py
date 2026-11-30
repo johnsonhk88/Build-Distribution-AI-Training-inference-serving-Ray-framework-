@@ -16,12 +16,14 @@ class MainServerTemplateTests(unittest.TestCase):
         scripts = [
             "setup/main-server/10-configure-ray-head-mdns.sh",
             "setup/main-server/12-start-ray-head.sh",
-            "setup/main-server/13-install-minio.sh",
+            "setup/main-server/13-install-rustfs.sh",
             "setup/main-server/14-configure-model-rsync-source.sh",
             "setup/main-server/15-install-platform-api.sh",
             "setup/main-server/16-install-ngrok.sh",
             "setup/main-server/17-install-cloudflared.sh",
             "setup/main-server/18-verify-main-server.sh",
+            "setup/main-server/19-download-and-serve-model.sh",
+            "setup/main-server/20-install-monitoring.sh",
         ]
         for relative in scripts:
             path = REPOSITORY_ROOT / relative
@@ -56,8 +58,13 @@ class MainServerTemplateTests(unittest.TestCase):
                 self.assertIn("127.0.0.1:8088", content)
                 self.assertNotIn(":6379", content)
                 self.assertNotIn(":8265", content)
+                self.assertNotIn(":8000", content)
                 self.assertNotIn(":9000", content)
                 self.assertNotIn(":9001", content)
+                self.assertNotIn(":9090", content)
+                self.assertNotIn(":3000", content)
+                self.assertNotIn(":9100", content)
+                self.assertNotIn(":9400", content)
 
     def test_systemd_units_bind_private_services(self) -> None:
         ray_head = (REPOSITORY_ROOT / "deploy/systemd/ai-platform-ray-head.service").read_text(
@@ -74,6 +81,9 @@ class MainServerTemplateTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("unsloth/Qwen3.5-9B", content)
+        self.assertIn("INFERENCE_ENGINE=vllm", content)
+        self.assertIn("VLLM_IMAGE=vllm/vllm-openai:v0.34.0", content)
+        self.assertIn("SGLANG_IMAGE=lmsysorg/sglang:latest", content)
         self.assertIn("REMOTE_API_KEY=", content)
         self.assertNotRegex(content, re.compile(r"^REMOTE_API_KEY=\S+", re.M))
         self.assertNotIn("sk-", content)

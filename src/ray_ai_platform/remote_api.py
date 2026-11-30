@@ -40,7 +40,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {
+            "status": "ok",
+            "inference_engine": settings.inference_engine,
+        }
 
     @app.post("/v1/chat/completions")
     async def chat_completions(

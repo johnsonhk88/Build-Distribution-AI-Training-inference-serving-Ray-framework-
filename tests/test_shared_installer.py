@@ -96,9 +96,12 @@ class SharedInstallerTests(unittest.TestCase):
             environment_file = Path(directory) / "platform.env"
             environment_file.write_text(
                 "AI_PLATFORM_NAME=local\nHF_TOKEN=token\nMINIO_ENDPOINT=endpoint\n"
+                "RUSTFS_ACCESS_KEY=aiplatform\nS3_ENDPOINT=http://127.0.0.1:9000\n"
                 "REMOTE_API_KEY=key\nNGROK_AUTHTOKEN=token\nCLOUDFLARE_TUNNEL=tunnel\n"
                 "RAY_ADDRESS=address\nMODEL_NAME=model\nTRUSTED_HOST=host\n"
-                "SSH_PORT=22\nVLLM_HOST=host\n",
+                "SSH_PORT=22\nVLLM_HOST=host\nINFERENCE_ENGINE=vllm\n"
+                "SGLANG_IMAGE=lmsysorg/sglang:latest\nGPU_MEMORY_UTILIZATION=0.90\n"
+                "GRAFANA_ADMIN_USER=admin\nPROMETHEUS_RETENTION=30d\n",
                 encoding="utf-8",
             )
             environment_file.chmod(0o640)
@@ -107,7 +110,9 @@ class SharedInstallerTests(unittest.TestCase):
                 f'''source "{COMMON_LIBRARY}"
 load_env_file "{environment_file}"
 test "$AI_PLATFORM_NAME" = local
-test "$VLLM_HOST" = host'''
+test "$VLLM_HOST" = host
+test "$INFERENCE_ENGINE" = vllm
+test "$GPU_MEMORY_UTILIZATION" = 0.90'''
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)

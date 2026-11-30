@@ -16,6 +16,10 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:8000",
         validation_alias="INFERENCE_UPSTREAM",
     )
+    inference_engine: str = Field(
+        default="vllm",
+        validation_alias="INFERENCE_ENGINE",
+    )
     host: str = Field(default="127.0.0.1", validation_alias="REMOTE_API_HOST")
     port: int = Field(default=8088, validation_alias="REMOTE_API_PORT")
     model_id: str = Field(default="unsloth/Qwen3.5-9B", validation_alias="MODEL_ID")

@@ -13,7 +13,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 class LaptopWorkerTests(unittest.TestCase):
     def test_required_scripts_exist_and_accept_dry_run(self) -> None:
         scripts = [
-            "setup/laptop-worker/21-configure-minio-client.sh",
+            "setup/laptop-worker/21-configure-rustfs-client.sh",
             "setup/laptop-worker/22-sync-models.sh",
             "setup/laptop-worker/23-discover-and-join-ray.sh",
             "setup/laptop-worker/24-verify-laptop-worker.sh",
@@ -41,7 +41,7 @@ class LaptopWorkerTests(unittest.TestCase):
                         **dict(**{k: v for k, v in __import__("os").environ.items()}),
                         "RAY_HEAD_ADDRESS": "10.0.0.5:6379",
                         "MODEL_SYNC_SOURCE": "ai-sync@10.0.0.5:/var/lib/ai-platform/models/",
-                        "MINIO_ENDPOINT": "http://10.0.0.5:9000",
+                        "RUSTFS_ENDPOINT": "http://10.0.0.5:9000",
                     },
                 )
                 self.assertEqual(dry.returncode, 0, dry.stderr)

@@ -1,20 +1,22 @@
-# Laptop Worker Operations (step-by-step)
+# Laptop Worker Operations
 
-Hardware target: **Ubuntu 24.04**, **RTX 4060 Laptop 8 GB**.
+Hardware: **Ubuntu 24.04**, **RTX 4060 Laptop 8 GB**.
 
-Install and verify the **main server** first (Ray head + models + MinIO).
+Install and verify the **main server** first (Ray head + models + RustFS). See `README.md`.
 
 ## Why a different model
 
 The main server 9B BF16 checkpoint does **not** fit in 8 GB VRAM.  
-Laptop first profile: `cyankiwi/Qwen3.5-2B-AWQ-4bit`.
+Laptop profile: `cyankiwi/Qwen3.5-2B-AWQ-4bit`.
+
+**Weights** copy with rsync (`22-sync-models.sh`). **Artifacts** (datasets/runs/checkpoints) use RustFS S3 on the head — not rsync.
 
 ## Install order
 
 | Step | Script |
 | --- | --- |
-| 0–5 | Same shared scripts as main server |
-| 21 | `setup/laptop-worker/21-configure-minio-client.sh` |
+| 0–5 | Same shared scripts as the main server |
+| 21 | `setup/laptop-worker/21-configure-rustfs-client.sh` |
 | 22 | `setup/laptop-worker/22-sync-models.sh` |
 | 23 | `setup/laptop-worker/23-discover-and-join-ray.sh` |
 | 24 | `setup/laptop-worker/24-verify-laptop-worker.sh` |
@@ -29,12 +31,12 @@ sudo usermod -aG ai-platform "$USER"
 newgrp ai-platform
 
 sudo cp examples/laptop-worker/worker.env.example /etc/ai-platform/laptop-worker.env
-sudo cp examples/laptop-worker/minio-client.env.example /etc/ai-platform/minio-client.env
+sudo cp examples/laptop-worker/rustfs-client.env.example /etc/ai-platform/rustfs-client.env
 sudo nano /etc/ai-platform/laptop-worker.env
-sudo nano /etc/ai-platform/minio-client.env
+sudo nano /etc/ai-platform/rustfs-client.env
 ```
 
-### Discovery settings (`laptop-worker.env`)
+### Discovery (`laptop-worker.env`)
 
 ```dotenv
 # Prefer explicit when DHCP changes or office Wi‑Fi blocks mDNS
@@ -48,11 +50,40 @@ MODEL_SYNC_SOURCE=ai-sync@ray-head.local:
 MODEL_SYNC_SSH_IDENTITY=/etc/ai-platform/ssh/id_ed25519
 ```
 
-Discovery order in code: `RAY_HEAD_ADDRESS` → Tailscale host → `ray-head.local`.
+Order in code: `RAY_HEAD_ADDRESS` → Tailscale host → `ray-head.local`.
+
+### RustFS client (`rustfs-client.env`)
+
+On the **main server**:
+
+```bash
+sudo grep -E '^RUSTFS_ACCESS_KEY=|^RUSTFS_SECRET_KEY=' /etc/ai-platform/rustfs.env
+```
+
+On the **laptop**, put the same keys in `/etc/ai-platform/rustfs-client.env`:
+
+```dotenv
+RUSTFS_ENDPOINT=http://ray-head.local:9000
+RUSTFS_ACCESS_KEY=aiplatform
+RUSTFS_SECRET_KEY=<from head rustfs.env>
+```
+
+If mDNS fails, use `http://<main-server-ip>:9000`. Never expose these keys or `:9000` through a public tunnel.
+
+Phase 21 installs the `rc` CLI. After filling secrets:
+
+```bash
+sudo ./setup/laptop-worker/21-configure-rustfs-client.sh
+sudo bash -lc 'set -a; source /etc/ai-platform/rustfs-client.env; set +a
+  rc alias set platform "$RUSTFS_ENDPOINT" "$RUSTFS_ACCESS_KEY" "$RUSTFS_SECRET_KEY"
+  rc bucket list platform/'
+```
+
+Expect buckets: `datasets`, `runs`, `checkpoints`, `releases`, `benchmarks`.
 
 ### SSH key for model sync
 
-On laptop:
+On the laptop:
 
 ```bash
 sudo mkdir -p /etc/ai-platform/ssh
@@ -60,45 +91,38 @@ sudo ssh-keygen -t ed25519 -f /etc/ai-platform/ssh/id_ed25519 -N ''
 sudo cat /etc/ai-platform/ssh/id_ed25519.pub
 ```
 
-On main server, append that pubkey to `/var/lib/ai-sync/.ssh/authorized_keys`  
+On the main server, append that pubkey to `/var/lib/ai-sync/.ssh/authorized_keys`  
 (ideally with `command="rrsync -ro /var/lib/ai-platform/models",...`).
 
-### Join cluster
+### Join the cluster
 
 ```bash
-sudo ./setup/laptop-worker/21-configure-minio-client.sh
+sudo ./setup/laptop-worker/21-configure-rustfs-client.sh
 sudo MODEL_SYNC_SOURCE='ai-sync@ray-head.local:' ./setup/laptop-worker/22-sync-models.sh
 sudo ./setup/laptop-worker/23-discover-and-join-ray.sh
 sudo ./setup/laptop-worker/24-verify-laptop-worker.sh
 ```
 
-On main server:
+On the main server:
 
 ```bash
 sudo /opt/ai-platform/venv/bin/ray status
-# expect 2 nodes when laptop is connected
+# expect 2 nodes when the laptop is connected
 ```
 
 ## Security
 
 - No public tunnels on the laptop
-- MinIO credentials LAN-only
+- RustFS credentials LAN-only
 - Worker never starts Ray `--head`
 
 ## Service management
 
-The `scripts/service-control.sh` script works on the laptop for the worker service:
-
 ```bash
-# check worker status
 ./scripts/service-control.sh list
-
-# start/stop/enable/disable the worker
 sudo ./scripts/service-control.sh start worker
 sudo ./scripts/service-control.sh stop worker
 sudo ./scripts/service-control.sh enable worker
 sudo ./scripts/service-control.sh disable worker
-
-# tail worker logs
 ./scripts/service-control.sh logs worker
 ```
